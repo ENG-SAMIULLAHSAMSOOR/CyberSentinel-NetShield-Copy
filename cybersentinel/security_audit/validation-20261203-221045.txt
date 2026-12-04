@@ -1,0 +1,643 @@
+﻿
+**********************
+Windows PowerShell transcript start
+Start time: 20261203221047
+Username: SALEH\User
+RunAs User: SALEH\User
+Configuration Name: 
+Machine: SALEH (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -noexit -command try { . "c:\Users\User\AppData\Local\Programs\Microsoft VS Code\fd90a6deb0\resources\app\out\vs\workbench\contrib\terminal\common\scripts\shellIntegration.ps1" } catch {}
+Process ID: 26584
+PSVersion: 5.1.26100.9818
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.9818
+BuildVersion: 10.0.26100.9818
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+Transcript started, output file is C:\Users\User\Downloads\second one cyberS\CyberSentinel\cybersentinel\security_audit\validation-20261203-221045.txt
+PS C:\Users\User\Downloads\second one cyberS\CyberSentinel> try {
+
+    Write-Host "`n========================================" -ForegroundColor Cyan
+    Write-Host " CYBERSENTINEL SECURITY VALIDATION" -ForegroundColor Cyan
+    Write-Host "========================================" -ForegroundColor Cyan
+
+    # 1. PROJECT VALIDATION
+
+    Write-Host "`n===== PROJECT DIRECTORY =====" -ForegroundColor Cyan
+
+    Get-Location
+
+    if (!(Test-Path ".\web\static\index.html")) {
+        throw "Incorrect project directory."
+    }
+
+    # 2. DOCKER SERVICES
+
+    Write-Host "`n===== DOCKER SERVICES =====" -ForegroundColor Cyan
+
+    docker ps -a --filter "name=cybersentinel"
+
+    # 3. IMAGE VALIDATION
+
+    Write-Host "`n===== IMAGE VALIDATION =====" -ForegroundColor Cyan
+
+    docker images cybersentinel
+
+    docker inspect $container --format 'Running image: {{.Image}}'
+
+    docker image inspect cybersentinel:development-v0.2.0 --format 'Development image: {{.Id}}'
+
+    # 4. BASELINE BACKUP INTEGRITY
+
+    Write-Host "`n===== BACKUP INTEGRITY =====" -ForegroundColor Cyan
+
+    Get-ChildItem .\backups -File |
+    Select-Object Name, Length, LastWriteTime
+
+    Get-FileHash `
+        .\backups\cybersentinel-baseline-v0.1.0.tar `
+        -Algorithm SHA256
+
+    # 5. CONTAINER USER
+
+    Write-Host "`n===== NON-ROOT EXECUTION =====" -ForegroundColor Cyan
+
+    docker exec $container id
+
+    # 6. CONTAINER ISOLATION
+
+    Write-Host "`n===== CONTAINER ISOLATION =====" -ForegroundColor Cyan
+
+    foreach ($name in @($container, $search)) {
+
+        Write-Host "`nContainer: $name"
+
+        docker inspect $name --format 'Privileged: {{.HostConfig.Privileged}}'
+
+        docker inspect $name --format 'Network mode: {{.HostConfig.NetworkMode}}'
+
+        docker inspect $name --format 'PID mode: {{.HostConfig.PidMode}}'
+
+        docker inspect $name --format 'Security options: {{json .HostConfig.SecurityOpt}}'
+
+        docker inspect $name --format 'Added capabilities: {{json .HostConfig.CapAdd}}'
+
+        docker inspect $name --format 'Dropped capabilities: {{json .HostConfig.CapDrop}}'
+
+        docker inspect $name --format 'Read-only filesystem: {{.HostConfig.ReadonlyRootfs}}'
+
+    }
+
+    # 7. NETWORK EXPOSURE
+
+    Write-Host "`n===== NETWORK EXPOSURE =====" -ForegroundColor Cyan
+
+    docker port $container
+
+    docker port $search
+
+    # 8. OPENSEARCH HEALTH
+
+    Write-Host "`n===== OPENSEARCH HEALTH =====" -ForegroundColor Cyan
+
+    docker inspect $search --format '{{.State.Health.Status}}'
+
+    # 9. TRUSTED HTTPS
+
+    Write-Host "`n===== TRUSTED HTTPS TEST =====" -ForegroundColor Cyan
+
+    curl.exe --silent --show-error `
+        -o NUL `
+        -w "HTTP Status: %{http_code}\n" `
+        https://localhost:9000/
+
+    $tlsExit = $LASTEXITCODE
+
+    if ($tlsExit -eq 0) {
+
+        Write-Host "[PASS] HTTPS connection established" -ForegroundColor Green
+
+    } else {
+
+        Write-Host "[REVIEW] Certificate or connectivity issue" -ForegroundColor Yellow
+
+    }
+
+    # 10. UNAUTHENTICATED ACCESS
+
+    Write-Host "`n===== UNAUTHENTICATED ACCESS TEST =====" -ForegroundColor Cyan
+
+    $status = curl.exe -k -s -o NUL -w "%{http_code}" https://localhost:9000/
+
+    Write-Host "HTTP response: $status"
+
+    if ($status -eq "401" -or $status -eq "403") {
+
+        Write-Host "[PASS] Unauthenticated root request rejected" -ForegroundColor Green
+
+    } else {
+
+        Write-Host "[REVIEW] Unexpected response" -ForegroundColor Yellow
+
+    }
+
+    # 11. BUILT-IN SECURITY ASSESSMENT
+
+    Write-Host "`n===== SECURITY ASSESSMENT =====" -ForegroundColor Cyan
+
+    $jsonPath = Join-Path $folder "security-assessment-$stamp.json"
+
+    docker exec $container signalith security -json |
+    Out-File $jsonPath -Encoding utf8
+
+    $assessmentExit = $LASTEXITCODE
+
+    Write-Host "Assessment exit code: $assessmentExit"
+
+    try {
+
+        $assessment = Get-Content $jsonPath -Raw | ConvertFrom-Json
+
+        Write-Host "[OK] Security assessment JSON parsed" -ForegroundColor Green
+
+        function Find-SecurityFinding {
+            param($Node)
+
+            if ($null -eq $Node) {
+                return
+            }
+
+            if ($Node -is [System.Management.Automation.PSCustomObject]) {
+
+                $properties = $Node.PSObject.Properties
+
+                $matched = $properties | Where-Object {
+                    $_.Value -is [string] -and
+                    $_.Value -eq "host.files"
+                }
+
+                if ($matched) {
+                    $Node | ConvertTo-Json -Depth 30
+                    return
+                }
+
+                foreach ($property in $properties) {
+                    Find-SecurityFinding $property.Value
+                }
+
+            } elseif ($Node -is [System.Array]) {
+
+                foreach ($item in $Node) {
+                    Find-SecurityFinding $item
+                }
+            }
+        }
+
+        Write-Host "`n===== HOST FILE SECURITY FINDINGS =====" -ForegroundColor Cyan
+
+        Find-SecurityFinding $assessment
+
+    } catch {
+
+        Write-Warning "Security assessment requires manual review."
+
+    }
+
+    # 12. FILE PERMISSION SOURCE REVIEW
+
+    Write-Host "`n===== FILE PERMISSION CHECK SOURCE =====" -ForegroundColor Cyan
+
+    Get-ChildItem .\internal -Recurse -File -Filter "*.go" |
+    Select-String -SimpleMatch "host.files" -Context 3,10
+
+    # 13. SECURITY LOG REVIEW
+
+    Write-Host "`n===== SECURITY WARNINGS =====" -ForegroundColor Cyan
+
+    cmd.exe /c "docker logs --tail 200 $container 2>&1" |
+    Select-String -Pattern "host.files|at risk|permission|certificate"
+
+    # 14. RESOURCE MONITORING
+
+    Write-Host "`n===== RESOURCE MONITORING =====" -ForegroundColor Cyan
+
+    docker stats --no-stream
+
+    # 15. LICENSE VALIDATION
+
+    Write-Host "`n===== LICENSE AND ATTRIBUTION =====" -ForegroundColor Cyan
+
+    foreach ($file in @("LICENSE", "NOTICE")) {
+
+        if (Test-Path $file) {
+
+            Write-Host "[FOUND] $file" -ForegroundColor Green
+
+        } else {
+
+            Write-Host "[REVIEW] Missing $file" -ForegroundColor Yellow
+
+        }
+    }
+
+    # 16. DEVELOPMENT EVIDENCE
+
+    Write-Host "`n===== DEVELOPMENT EVIDENCE =====" -ForegroundColor Cyan
+
+    Get-ChildItem .\cybersentinel\research_evidence -File |
+    Select-Object Name, Length, LastWriteTime
+
+    # 17. FINAL STATUS
+
+    Write-Host "`n========================================" -ForegroundColor Cyan
+    Write-Host " VALIDATION COLLECTION COMPLETED" -ForegroundColor Green
+    Write-Host " FINDINGS REQUIRE REVIEW" -ForegroundColor Yellow
+    Write-Host "========================================" -ForegroundColor Cyan
+
+} finally {
+
+    Stop-Transcript
+
+}
+
+========================================
+ CYBERSENTINEL SECURITY VALIDATION
+========================================
+
+===== PROJECT DIRECTORY =====
+
+
+===== DOCKER SERVICES =====
+
+
+===== IMAGE VALIDATION =====
+
+
+
+
+===== BACKUP INTEGRITY =====
+Path
+----
+C:\Users\User\Downloads\second one cyberS\CyberSentinel
+
+Name          : cybersentinel-baseline-v0.1.0.tar
+Length        : 78070784
+LastWriteTime : 12/3/2026 8:18:36 PM
+
+
+Algorithm : SHA256
+Hash      : 92DA5B1DC886B0FD1D7249B94137F0423AE89503B364C0043EEA8731C3B8EB7D
+Path      : C:\Users\User\Downloads\second one cyberS\CyberSentinel\backups\cybersentinel-baseline-v0.1.0.tar
+
+
+===== NON-ROOT EXECUTION =====
+
+
+===== CONTAINER ISOLATION =====
+
+Container: cybersentinel-signalith-1
+
+
+
+
+
+
+
+
+Container: cybersentinel-opensearch-1
+
+
+
+
+
+
+
+
+===== NETWORK EXPOSURE =====
+
+
+
+===== OPENSEARCH HEALTH =====
+
+
+===== TRUSTED HTTPS TEST =====
+
+[REVIEW] Certificate or connectivity issue
+
+===== UNAUTHENTICATED ACCESS TEST =====
+HTTP response: 401
+[PASS] Unauthenticated root request rejected
+
+===== SECURITY ASSESSMENT =====
+Assessment exit code: 2
+[OK] Security assessment JSON parsed
+
+===== HOST FILE SECURITY FINDINGS =====
+{
+    "id":  "host.files",
+    "group":  "host",
+    "title":  "File permissions",
+    "state":  "risk",
+    "rank":  9,
+    "line":  "Any account on this computer can change /etc/signalith/signalith.yaml.",
+    "details":  [
+
+                ],
+    "fix":  {
+                "label":  "How to fix",
+                "steps":  [
+                              "Make them readable and writable only by SignalithΓÇÖs account.",
+                              "docker volume ls shows the volumeΓÇÖs name."
+                          ],
+                "setting":  "",
+                "locked_by":  "",
+                "page":  null,
+                "action":  "",
+                "docs":  {
+                             "file":  "security.md",
+                             "anchor":  "file-permissions",
+                             "url":  "https://github.com/jrsamsanchez/signalith/blob/main/docs/security.md#file-permissions"
+                         },
+                "commands":  {
+
+                             }
+            },
+    "tip":  null
+}
+
+===== FILE PERMISSION CHECK SOURCE =====
+
+IgnoreCase : True
+LineNumber : 170
+Line       : // checkFiles: host.files.
+Filename   : checks_host.go
+Path       : C:\Users\User\Downloads\second one cyberS\CyberSentinel\internal\security\checks_host.go
+Pattern    : host.files
+Context    : Microsoft.PowerShell.Commands.MatchInfoContext
+Matches    : {}
+
+
+IgnoreCase : True
+LineNumber : 1927
+Line       : 	runCases(t, "host.files", []checkCase{
+Filename   : checks_test.go
+Path       : C:\Users\User\Downloads\second one cyberS\CyberSentinel\internal\security\checks_test.go
+Pattern    : host.files
+Context    : Microsoft.PowerShell.Commands.MatchInfoContext
+Matches    : {}
+
+
+IgnoreCase : True
+LineNumber : 119
+Line       : 		{Name: "files", Checks: []string{"host.files"}, Timeout: OSTimeout, Run: func(context.Context) func(*Facts) {
+Filename   : gather.go
+Path       : C:\Users\User\Downloads\second one cyberS\CyberSentinel\internal\security\gather.go
+Pattern    : host.files
+Context    : Microsoft.PowerShell.Commands.MatchInfoContext
+Matches    : {}
+
+
+IgnoreCase : True
+LineNumber : 124
+Line       : 					f.deny("host.files")
+Filename   : gather.go
+Path       : C:\Users\User\Downloads\second one cyberS\CyberSentinel\internal\security\gather.go
+Pattern    : host.files
+Context    : Microsoft.PowerShell.Commands.MatchInfoContext
+Matches    : {}
+
+
+IgnoreCase : True
+LineNumber : 139
+Line       : 	f.Deny("transit.https", "host.files")
+Filename   : helpers_more_test.go
+Path       : C:\Users\User\Downloads\second one cyberS\CyberSentinel\internal\security\helpers_more_test.go
+Pattern    : host.files
+Context    : Microsoft.PowerShell.Commands.MatchInfoContext
+Matches    : {}
+
+
+IgnoreCase : True
+LineNumber : 246
+Line       : 	{"host.files", "host", "File permissions", 9, checkFiles},
+Filename   : report.go
+Path       : C:\Users\User\Downloads\second one cyberS\CyberSentinel\internal\security\report.go
+Pattern    : host.files
+Context    : Microsoft.PowerShell.Commands.MatchInfoContext
+Matches    : {}
+
+
+IgnoreCase : True
+LineNumber : 163
+Line       : 	f.deny("host.files")
+Filename   : report_test.go
+Path       : C:\Users\User\Downloads\second one cyberS\CyberSentinel\internal\security\report_test.go
+Pattern    : host.files
+Context    : Microsoft.PowerShell.Commands.MatchInfoContext
+Matches    : {}
+
+
+IgnoreCase : True
+LineNumber : 166
+Line       : 	if c := r.Find("host.files"); c.State != Unknown || c.Line != "Run signalith security in a PowerShell opened as Administrator
+             to check this." {
+Filename   : report_test.go
+Path       : C:\Users\User\Downloads\second one cyberS\CyberSentinel\internal\security\report_test.go
+Pattern    : host.files
+Context    : Microsoft.PowerShell.Commands.MatchInfoContext
+Matches    : {}
+
+
+===== SECURITY WARNINGS =====
+
+IgnoreCase : True
+LineNumber : 5
+Line       : time=2026-12-03T12:37:30.806Z level=INFO msg="HTTPS certificate from Signalith's own certificate authority; browsers warn until
+             this CA is trusted (see docs/https.md)" node=signalith-1 ca_file=/var/lib/signalith/tls/ca.pem
+             ca_sha256=33:78:05:FC:F1:A6:5A:D1:DC:01:2D:C0:95:71:93:C4:63:25:59:F3:CC:1A:41:C0:B2:27:0A:1C:4C:42:8F:A2
+             names=localhost,signalith,127.0.0.1,::1,172.20.0.3 expires=2028-01-04
+Filename   : InputStream
+Path       : InputStream
+Pattern    : host.files|at risk|permission|certificate
+Context    :
+Matches    : {0}
+
+
+IgnoreCase : True
+LineNumber : 14
+Line       : time=2026-12-03T12:37:37.170Z level=INFO msg="HTTPS now uses the cluster's certificate authority" node=signalith-1
+             ca_sha256=33:78:05:FC:F1:A6:5A:D1:DC:01:2D:C0:95:71:93:C4:63:25:59:F3:CC:1A:41:C0:B2:27:0A:1C:4C:42:8F:A2
+             names=localhost,signalith,127.0.0.1,::1,172.20.0.3
+Filename   : InputStream
+Path       : InputStream
+Pattern    : host.files|at risk|permission|certificate
+Context    :
+Matches    : {0}
+
+
+IgnoreCase : True
+LineNumber : 16
+Line       : time=2026-12-03T12:37:37.299Z level=WARN msg="http server" node=signalith-1 detail="http: TLS handshake error from
+             172.20.0.1:60690: remote error: tls: unknown certificate"
+Filename   : InputStream
+Path       : InputStream
+Pattern    : host.files|at risk|permission|certificate
+Context    :
+Matches    : {0}
+
+
+IgnoreCase : True
+LineNumber : 25
+Line       : time=2026-12-03T12:37:50.682Z level=WARN msg="http server" node=signalith-1 detail="http: TLS handshake error from
+             172.20.0.1:33228: remote error: tls: unknown certificate"
+Filename   : InputStream
+Path       : InputStream
+Pattern    : host.files|at risk|permission|certificate
+Context    :
+Matches    : {0}
+
+
+IgnoreCase : True
+LineNumber : 26
+Line       : time=2026-12-03T12:37:50.869Z level=WARN msg="http server" node=signalith-1 detail="http: TLS handshake error from
+             172.20.0.1:33230: remote error: tls: unknown certificate"
+Filename   : InputStream
+Path       : InputStream
+Pattern    : host.files|at risk|permission|certificate
+Context    :
+Matches    : {0}
+
+
+IgnoreCase : True
+LineNumber : 27
+Line       : time=2026-12-03T12:37:59.713Z level=WARN msg="security check: at risk" node=signalith-1 checks=host.files
+Filename   : InputStream
+Path       : InputStream
+Pattern    : host.files|at risk|permission|certificate
+Context    :
+Matches    : {0}
+
+
+IgnoreCase : True
+LineNumber : 28
+Line       : time=2026-12-03T12:40:25.586Z level=WARN msg="http server" node=signalith-1 detail="http: TLS handshake error from
+             172.20.0.1:49292: remote error: tls: unknown certificate"
+Filename   : InputStream
+Path       : InputStream
+Pattern    : host.files|at risk|permission|certificate
+Context    :
+Matches    : {0}
+
+
+IgnoreCase : True
+LineNumber : 29
+Line       : time=2026-12-03T12:40:25.987Z level=WARN msg="http server" node=signalith-1 detail="http: TLS handshake error from
+             172.20.0.1:49300: remote error: tls: unknown certificate"
+Filename   : InputStream
+Path       : InputStream
+Pattern    : host.files|at risk|permission|certificate
+Context    :
+Matches    : {0}
+
+
+IgnoreCase : True
+LineNumber : 30
+Line       : time=2026-12-03T12:40:25.989Z level=WARN msg="http server" node=signalith-1 detail="http: TLS handshake error from
+             172.20.0.1:49312: remote error: tls: unknown certificate"
+Filename   : InputStream
+Path       : InputStream
+Pattern    : host.files|at risk|permission|certificate
+Context    :
+Matches    : {0}
+
+
+IgnoreCase : True
+LineNumber : 31
+Line       : time=2026-12-03T12:40:38.289Z level=WARN msg="http server" node=signalith-1 detail="http: TLS handshake error from
+             172.20.0.1:47772: remote error: tls: unknown certificate"
+Filename   : InputStream
+Path       : InputStream
+Pattern    : host.files|at risk|permission|certificate
+Context    :
+Matches    : {0}
+
+
+IgnoreCase : True
+LineNumber : 32
+Line       : time=2026-12-03T12:40:38.319Z level=WARN msg="http server" node=signalith-1 detail="http: TLS handshake error from
+             172.20.0.1:47782: remote error: tls: unknown certificate"
+Filename   : InputStream
+Path       : InputStream
+Pattern    : host.files|at risk|permission|certificate
+Context    :
+Matches    : {0}
+
+
+IgnoreCase : True
+LineNumber : 33
+Line       : time=2026-12-03T12:40:38.533Z level=WARN msg="http server" node=signalith-1 detail="http: TLS handshake error from
+             172.20.0.1:47794: remote error: tls: unknown certificate"
+Filename   : InputStream
+Path       : InputStream
+Pattern    : host.files|at risk|permission|certificate
+Context    :
+Matches    : {0}
+
+
+IgnoreCase : True
+LineNumber : 35
+Line       : time=2026-12-03T12:44:32.125Z level=WARN msg="http server" node=signalith-1 detail="http: TLS handshake error from
+             172.20.0.1:33158: remote error: tls: unknown certificate"
+Filename   : InputStream
+Path       : InputStream
+Pattern    : host.files|at risk|permission|certificate
+Context    :
+Matches    : {0}
+
+
+IgnoreCase : True
+LineNumber : 36
+Line       : time=2026-12-03T12:47:07.187Z level=WARN msg="http server" node=signalith-1 detail="http: TLS handshake error from
+             172.20.0.1:47554: remote error: tls: unknown certificate"
+Filename   : InputStream
+Path       : InputStream
+Pattern    : host.files|at risk|permission|certificate
+Context    :
+Matches    : {0}
+
+
+===== RESOURCE MONITORING =====
+
+
+===== LICENSE AND ATTRIBUTION =====
+[FOUND] LICENSE
+[FOUND] NOTICE
+
+===== DEVELOPMENT EVIDENCE =====
+
+Name          : BRANDING_UPDATE.md
+Length        : 587
+LastWriteTime : 12/3/2026 8:26:18 PM
+
+
+Name          : ground_truth.csv
+Length        : 77
+LastWriteTime : 12/3/2026 6:30:55 PM
+
+
+Name          : README.md
+Length        : 151
+LastWriteTime : 12/3/2026 6:30:55 PM
+
+
+========================================
+ VALIDATION COLLECTION COMPLETED
+ FINDINGS REQUIRE REVIEW
+========================================
+**********************
+Windows PowerShell transcript end
+End time: 20261203221110
+**********************

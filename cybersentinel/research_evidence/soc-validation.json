@@ -1,0 +1,145 @@
+{
+    "module": "CyberSentinel SOC Dashboard",
+    "version": "0.1.0",
+    "mode": "local_read_only",
+    "summary": {
+        "generated_at": "2026-12-03T18:21:05.968478+00:00",
+        "events": 11002,
+        "findings": 0,
+        "cursors": 2,
+        "runs": 15,
+        "sources": [
+            {
+                "channel": "Microsoft-Windows-Sysmon/Operational",
+                "total": 11000
+            },
+            {
+                "channel": "Security",
+                "total": 2
+            }
+        ],
+        "severity": [],
+        "event_types": [
+            {
+                "event_id": 3,
+                "total": 10964
+            },
+            {
+                "event_id": 1,
+                "total": 36
+            },
+            {
+                "event_id": 4624,
+                "total": 2
+            }
+        ],
+        "rules": [],
+        "recent_runs": [
+            {
+                "executed_at": "2026-12-03T17:46:08.875597+00:00",
+                "received": 2001,
+                "accepted": 2001,
+                "duplicates": 0,
+                "findings": 0
+            },
+            {
+                "executed_at": "2026-12-03T17:45:19.866283+00:00",
+                "received": 2000,
+                "accepted": 2000,
+                "duplicates": 0,
+                "findings": 0
+            },
+            {
+                "executed_at": "2026-12-03T17:44:32.817698+00:00",
+                "received": 2000,
+                "accepted": 2000,
+                "duplicates": 0,
+                "findings": 0
+            },
+            {
+                "executed_at": "2026-12-03T17:43:47.959140+00:00",
+                "received": 2000,
+                "accepted": 2000,
+                "duplicates": 0,
+                "findings": 0
+            },
+            {
+                "executed_at": "2026-12-03T17:43:01.326444+00:00",
+                "received": 2000,
+                "accepted": 2000,
+                "duplicates": 0,
+                "findings": 0
+            },
+            {
+                "executed_at": "2026-12-03T17:40:44.137331+00:00",
+                "received": 1001,
+                "accepted": 1001,
+                "duplicates": 0,
+                "findings": 0
+            },
+            {
+                "executed_at": "2026-12-03T17:39:53.921116+00:00",
+                "received": 0,
+                "accepted": 0,
+                "duplicates": 0,
+                "findings": 0
+            },
+            {
+                "executed_at": "2026-12-03T17:39:14.012397+00:00",
+                "received": 0,
+                "accepted": 0,
+                "duplicates": 0,
+                "findings": 0
+            },
+            {
+                "executed_at": "2026-12-03T17:38:23.148562+00:00",
+                "received": 0,
+                "accepted": 0,
+                "duplicates": 0,
+                "findings": 0
+            },
+            {
+                "executed_at": "2026-12-03T17:37:50.841769+00:00",
+                "received": 0,
+                "accepted": 0,
+                "duplicates": 0,
+                "findings": 0
+            }
+        ],
+        "automatic_response": false
+    },
+    "findings": [],
+    "report_limit": 1000,
+    "health": {
+        "timestamp": "2026-12-03T17:46:07.425131+00:00",
+        "module": "CyberSentinel Live Monitor",
+        "version": "0.1.0",
+        "collection": {
+            "Microsoft-Windows-Sysmon/Operational": {
+                "backlog_possible": true,
+                "status": "collected",
+                "count": 2000
+            },
+            "Security": {
+                "backlog_possible": false,
+                "status": "collected",
+                "count": 1
+            }
+        },
+        "processing": {
+            "received": 2001,
+            "accepted": 2001,
+            "duplicates": 0,
+            "new_findings": 0
+        },
+        "database": {
+            "events": 11002,
+            "findings": 0,
+            "cursors": 2,
+            "runs": 15,
+            "integrity": "ok",
+            "severity_distribution": {},
+            "automatic_response": false
+        }
+    }
+}

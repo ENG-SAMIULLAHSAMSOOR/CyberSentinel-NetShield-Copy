@@ -1,0 +1,114 @@
+name: Content
+# Content updates: when a change to the SigmaHQ or Splunk content packs
+# (internal/detect/packs) is merged to main, run every pack check (in
+# memory and against a real OpenSearch) and publish the packs as a signed
+# bundle on the "content" release, which Signalith servers check for
+# (Detections page, or detections.content_updates: daily). The packs come
+# from this repository, at the upstream commits their pack.yaml pins, so
+# only rules merged here after review are ever signed; newer upstream
+# rules arrive as a pull request a maintainer opens. Nothing is published when the packs
+# did not change, or without the SIGNALITH_CONTENT_KEY secret (see
+# docs/releasing.md); running it by hand with "publish" off is a dry run.
+on:
+  push:
+    branches: [main]
+    paths:
+      - internal/detect/packs/**
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the bundle when the packs changed (off is a dry run)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: content
+  cancel-in-progress: false
+
+jobs:
+  content:
+    runs-on: ubuntu-latest
+    # Only main is signed, whatever the signing environment allows: a run by
+    # hand on another branch would otherwise sign that branch's packs.
+    if: github.ref == 'refs/heads/main'
+    # The content key is a secret of the signing environment, which only
+    # main can use (docs/releasing.md).
+    environment: signing
+    permissions:
+      contents: write # the content release
+    services:
+      opensearch:
+        image: opensearchproject/opensearch:3.9.0@sha256:adfa61f85025d06b4aeb562e7e74fde7e31c437039c93c3862c17e9acebd6c7c
+        env:
+          discovery.type: single-node
+          DISABLE_SECURITY_PLUGIN: 'true'
+          DISABLE_INSTALL_DEMO_CONFIG: 'true'
+          OPENSEARCH_JAVA_OPTS: -Xms1g -Xmx1g
+        ports:
+          - 127.0.0.1:9200:9200
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: Check every pack rule
+        run: go test ./internal/detect/ ./internal/sigmacheck/ ./internal/splcheck/ ./internal/content/
+      - name: Check every pack rule against OpenSearch
+        env:
+          SIGNALITH_TEST_OPENSEARCH: http://127.0.0.1:9200
+        run: |
+          for i in $(seq 1 60); do curl -fs http://127.0.0.1:9200/_cluster/health >/dev/null && break; sleep 3; done
+          go test -tags integration ./internal/integration/ -run TestPackRulesAgainstOpenSearch -count=1 -timeout 30m
+      - name: Make the bundle
+        id: bundle
+        env:
+          SIGNALITH_CONTENT_KEY: ${{ secrets.SIGNALITH_CONTENT_KEY }}
+        run: |
+          mkdir -p dist
+          go build -o "$RUNNER_TEMP/signalith" ./cmd/signalith
+          "$RUNNER_TEMP/signalith" content bundle -packs internal/detect/packs -o dist/signalith-content.tar.gz
+          # The packs as published now, to publish only a change.
+          changed=true
+          if curl -fsSL -o "$RUNNER_TEMP/published.tar.gz" https://github.com/${{ github.repository }}/releases/download/content/signalith-content.tar.gz; then
+            mkdir -p "$RUNNER_TEMP/old" "$RUNNER_TEMP/new"
+            tar -xzf "$RUNNER_TEMP/published.tar.gz" -C "$RUNNER_TEMP/old"
+            tar -xzf dist/signalith-content.tar.gz -C "$RUNNER_TEMP/new"
+            if diff -rq "$RUNNER_TEMP/old/packs" "$RUNNER_TEMP/new/packs" >/dev/null; then changed=false; fi
+          fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+          if [ -z "$SIGNALITH_CONTENT_KEY" ]; then
+            echo "::warning::No SIGNALITH_CONTENT_KEY secret, so the bundle is not signed or published. docs/releasing.md says how to add the key."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          "$RUNNER_TEMP/signalith" content sign dist/signalith-content.tar.gz
+          pub=$("$RUNNER_TEMP/signalith" content pubkey)
+          echo "Signed with public key $pub"
+          # The key column only: a line may end in a comment, as Signalith reads it.
+          if ! sed 's/#.*//' internal/content/trusted.keys | awk '{print $1}' | grep -qxF "$pub"; then
+            echo "::error::The signing key's public key $pub is not in internal/content/trusted.keys, so Signalith would refuse this bundle. Add it there and release before publishing with this key."
+            exit 1
+          fi
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signalith-content
+          path: dist/
+      - name: Publish on the content release
+        if: steps.bundle.outputs.signed == 'true' && steps.bundle.outputs.changed == 'true' && (github.event_name == 'push' || inputs.publish)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view content >/dev/null 2>&1; then
+            gh release create content --title "Content updates" --latest=false \
+              --notes "Signed content pack updates that Signalith servers download (Detections page, or detections.content_updates: daily). Not a Signalith release: see the other releases for the program. docs/detections.md explains content updates."
+          fi
+          # The bundle first, then its signature: a server that checks in
+          # between finds them mismatched, refuses, and tries again later.
+          gh release upload content dist/signalith-content.tar.gz --clobber
+          gh release upload content dist/signalith-content.tar.gz.sig --clobber

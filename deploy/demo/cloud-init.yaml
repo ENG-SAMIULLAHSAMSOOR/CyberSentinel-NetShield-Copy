@@ -1,0 +1,56 @@
+#cloud-config
+# Sets up a Signalith public demo (docs/demo.md) on a new Ubuntu 24.04
+# server. Paste this file into the cloud provider's "Cloud config" or "user
+# data" box when creating the server, after changing demo.example.com
+# below to the demo's name. Give the server an SSH key, open port 443 to
+# everyone and port 22 to your own address only, and point the name's DNS
+# A record at the server. The demo answers a few minutes after the server
+# starts, once Caddy has its certificate.
+#
+# It installs Docker from Docker's own packages, clones Signalith into
+# /opt/Signalith, starts the demo and updates it every day to the newest
+# build of main. Ubuntu's unattended upgrades keep the system patched.
+ssh_pwauth: false
+package_update: true
+package_upgrade: true
+packages: [git, ca-certificates, curl, unattended-upgrades]
+write_files:
+  - path: /etc/sysctl.d/99-opensearch.conf
+    content: |
+      vm.max_map_count=262144
+  - path: /etc/systemd/system/signalith-demo-update.service
+    content: |
+      [Unit]
+      Description=Update the Signalith demo to the newest image
+      After=docker.service
+      Requires=docker.service
+      [Service]
+      Type=oneshot
+      WorkingDirectory=/opt/Signalith
+      # Pulls the newest build of main, checks its Sigstore signature and
+      # runs it by digest; see deploy/demo/update.sh.
+      ExecStart=/bin/sh /opt/Signalith/deploy/demo/update.sh
+  - path: /etc/systemd/system/signalith-demo-update.timer
+    content: |
+      [Unit]
+      Description=Update the Signalith demo every day
+      [Timer]
+      OnCalendar=*-*-* 08:00 UTC
+      Persistent=true
+      [Install]
+      WantedBy=timers.target
+runcmd:
+  - sysctl --system
+  - install -m 0755 -d /etc/apt/keyrings
+  - curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+  - sh -c 'echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo $VERSION_CODENAME) stable" > /etc/apt/sources.list.d/docker.list'
+  - apt-get update
+  - apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
+  - git clone https://github.com/jrsamsanchez/Signalith.git /opt/Signalith
+  # cosign checks the image's signature before the demo runs it (pinned
+  # release, checked against its published SHA-256).
+  - sh -c 'arch=$(dpkg --print-architecture); case "$arch" in amd64) sum=424e2c97d0b45fd7a6b608a87f090f35633f4c23ece5f092d48bba11aaf4bbfa ;; arm64) sum=ade83b7aac62e131cacfe96d958948b2150cc9efec46a570a2649b8e27dedad2 ;; *) exit 1 ;; esac; curl -fsSLo /tmp/cosign "https://github.com/sigstore/cosign/releases/download/v3.1.4/cosign-linux-$arch" && echo "$sum  /tmp/cosign" | sha256sum -c - && install -m 0755 /tmp/cosign /usr/local/bin/cosign && rm /tmp/cosign'
+  - echo 'SIGNALITH_DEMO_HOST=demo.example.com' > /opt/Signalith/deploy/docker/.env
+  - sh /opt/Signalith/deploy/demo/update.sh
+  - systemctl daemon-reload
+  - systemctl enable --now signalith-demo-update.timer

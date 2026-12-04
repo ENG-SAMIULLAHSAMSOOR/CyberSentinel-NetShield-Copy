@@ -1,0 +1,464 @@
+name: Release
+# Builds a release: .deb, .rpm and .msi packages (tested by installing,
+# upgrading and removing each), the programs, an SBOM, checksums signed
+# with GPG (when the key is set up) and with Sigstore, build provenance,
+# and a container image on GHCR. Pushing a tag such as v0.1.0 publishes it
+# on the Releases page; running it by hand (Actions > Release > Run
+# workflow) is a dry run that publishes nothing. See docs/releasing.md.
+on:
+  push:
+    tags: ['v[0-9]*.[0-9]*.[0-9]*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to build as a dry run (nothing is published); empty builds one patch above the latest release, marked -ci
+        # Left empty, the packages test upgrades to a version above the
+        # latest release (a version below it would be a downgrade).
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # A tag is released only from a commit on main whose CI run on main
+  # passed, so a release never ships a commit with failing tests. A dry run
+  # (by hand) builds whatever it is given.
+  ci-green:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SHA: ${{ github.sha }}
+      EVENT: ${{ github.event_name }}
+    steps:
+      - name: The tagged commit is on main and its CI passed
+        run: |
+          if [ "$EVENT" != push ]; then echo "Dry run: not checked."; exit 0; fi
+          status=$(gh api "repos/$GH_REPO/compare/main...$SHA" --jq .status)
+          case "$status" in
+            identical|behind) ;;
+            *) echo "::error::${SHA::7} is not on main (compare: $status). Tag a commit on main."; exit 1 ;;
+          esac
+          run=$(gh api "repos/$GH_REPO/actions/runs?head_sha=$SHA&event=push&branch=main&per_page=100" \
+            --jq '[.workflow_runs[] | select(.name == "CI")] | sort_by(.run_attempt, .created_at) | last // empty | "\(.status) \(.conclusion) \(.html_url)"')
+          if [ -z "$run" ]; then echo "::error::No CI run on main for ${SHA::7}."; exit 1; fi
+          echo "CI on main at ${SHA::7}: $run"
+          set -- $run
+          if [ "$1" != completed ] || [ "$2" != success ]; then
+            echo "::error::CI on main at ${SHA::7} is $1/$2 ($3). Wait for it to pass, or tag a green commit, then re-run this workflow."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'push'
+        with:
+          persist-credentials: false
+      # The Docker quick start at the tag must run this release, so someone
+      # who checks out the tag gets it, not the release before.
+      - name: The Docker quick start names this release
+        if: github.event_name == 'push'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          want="\${SIGNALITH_VERSION:-${TAG#v}}"
+          bad=0
+          for f in deploy/docker/docker-compose.yml deploy/docker/docker-compose.server.yml; do
+            if grep -n 'SIGNALITH_VERSION:-' "$f" | grep -vF "$want"; then
+              echo "::error file=$f::the quick start's default version is not ${TAG#v}; set $want in the release commit (docs/releasing.md)"
+              bad=1
+            fi
+          done
+          exit $bad
+
+  packages:
+    needs: ci-green
+    uses: ./.github/workflows/packages.yml
+    with:
+      version: ${{ github.event_name == 'push' && github.ref_name || inputs.version }}
+      sign: ${{ github.event_name == 'push' }}
+    secrets:
+      SIGNALITH_GPG_PRIVATE_KEY: ${{ secrets.SIGNALITH_GPG_PRIVATE_KEY }}
+      SIGNALITH_GPG_PASSPHRASE: ${{ secrets.SIGNALITH_GPG_PASSPHRASE }}
+
+  # The image is pushed by digest only, with no tag, so nobody can pull it
+  # as a release until image-scan has passed; image-publish then tags and
+  # signs that exact digest.
+  image:
+    needs: packages
+    runs-on: ubuntu-latest
+    # For the agent release key, as in packages.yml.
+    environment: ${{ github.event_name == 'push' && 'release' || '' }}
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.tags.outputs.image }}
+      digest: ${{ steps.build.outputs.digest }}
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/signalith
+      VERSION: ${{ needs.packages.outputs.version }}
+      PUBLISH: ${{ github.event_name == 'push' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - if: env.PUBLISH == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Image tags
+        id: tags
+        run: |
+          image=$(echo "$IMAGE" | tr '[:upper:]' '[:lower:]')
+          tags="$image:$VERSION"
+          # A final release is also :latest; a release candidate is not.
+          case "$VERSION" in *-*) ;; *) tags="$tags,$image:latest" ;; esac
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deploy/docker/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          build-args: VERSION=${{ env.VERSION }}
+          secrets: |
+            agent_key=${{ secrets.SIGNALITH_AGENT_KEY }}
+          # A release pushes by digest, untagged; a dry run pushes nothing.
+          outputs: ${{ env.PUBLISH == 'true' && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', steps.tags.outputs.image) || 'type=cacheonly' }}
+          sbom: true
+          provenance: mode=max
+          labels: |
+            org.opencontainers.image.title=Signalith
+            org.opencontainers.image.description=Open-source SIEM
+            org.opencontainers.image.version=${{ env.VERSION }}
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.licenses=Apache-2.0
+      - name: The image was pushed
+        if: env.PUBLISH == 'true'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          echo "$DIGEST" | grep -Eq '^sha256:[0-9a-f]{64}$' || { echo "no digest from the build" >&2; exit 1; }
+
+  # The release image may not have a known critical or high vulnerability
+  # with a fix: publishing waits for this scan, in a job that holds no token that
+  # can push or sign. A dry run pushes no image, so has nothing to scan;
+  # Image (main) scans each build of main the same way.
+  image-scan:
+    needs: image
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Fail on a fixable critical or high vulnerability
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ needs.image.outputs.image }}@${{ needs.image.outputs.digest }}
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          format: table
+          exit-code: '1'
+          version: v0.70.0
+
+  # Only an image that passed image-scan gets the release's tags and its
+  # Sigstore signature. Tagging copies the manifest list as it is, so the
+  # tags name the very digest that was scanned; the step checks that.
+  image-publish:
+    needs: [packages, image, image-scan]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    env:
+      IMAGE: ${{ needs.image.outputs.image }}
+      DIGEST: ${{ needs.image.outputs.digest }}
+      VERSION: ${{ needs.packages.outputs.version }}
+    steps:
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Tag the scanned image
+        run: |
+          set -- -t "$IMAGE:$VERSION"
+          # A final release is also :latest; a release candidate is not.
+          case "$VERSION" in *-*) ;; *) set -- "$@" -t "$IMAGE:latest" ;; esac
+          docker buildx imagetools create "$@" "$IMAGE@$DIGEST"
+          got=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Manifest.Digest}}' | tr -d '"')
+          [ "$got" = "$DIGEST" ] || { echo "$IMAGE:$VERSION is $got, not the scanned $DIGEST" >&2; exit 1; }
+      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      - name: Sign the image with Sigstore
+        run: cosign sign --yes "$IMAGE@$DIGEST"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ needs.image.outputs.image }}
+          subject-digest: ${{ needs.image.outputs.digest }}
+          push-to-registry: true
+
+  # The Helm chart (deploy/helm/signalith), versioned as the release and
+  # running its image: a .tgz on the release page, and an OCI chart on
+  # GHCR (oci://ghcr.io/<owner>/charts/signalith), signed with Sigstore.
+  chart:
+    needs: [packages, image, image-publish]
+    # A release pushes the chart once its image is tagged; a dry run, which
+    # skips image-publish, still packages it.
+    if: ${{ !cancelled() && needs.packages.result == 'success' && needs.image.result == 'success' && (needs.image-publish.result == 'success' || (github.event_name != 'push' && needs.image-publish.result == 'skipped')) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    env:
+      VERSION: ${{ needs.packages.outputs.version }}
+      PUBLISH: ${{ github.event_name == 'push' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Package the chart
+        run: |
+          helm version
+          helm lint --strict --kube-version 1.30.0 deploy/helm/signalith
+          mkdir chart
+          helm package deploy/helm/signalith --version "$VERSION" --app-version "$VERSION" -d chart
+          ls -l chart
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: helm-chart
+          path: chart/
+      - if: env.PUBLISH == 'true'
+        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      - name: Push the chart to GHCR and sign it
+        if: env.PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          owner=$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
+          printf '%s' "$GH_TOKEN" | helm registry login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          helm push "chart/signalith-$VERSION.tgz" "oci://ghcr.io/$owner/charts" 2>&1 | tee "$RUNNER_TEMP/push.log"
+          digest=$(sed -n 's/^Digest: //p' "$RUNNER_TEMP/push.log")
+          [ -n "$digest" ] || { echo "no digest from helm push" >&2; exit 1; }
+          printf '%s' "$GH_TOKEN" | cosign login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          cosign sign --yes "ghcr.io/$owner/charts/signalith@$digest"
+
+  # Authenticode signing of the .msi and signalith.exe through SignPath
+  # Foundation (docs/code-signing.md). It runs for a tag once the repository
+  # has the SIGNPATH_ORGANIZATION_ID variable and the SIGNPATH_API_TOKEN
+  # secret, and waits for a maintainer to approve the request on SignPath.
+  windows-signing:
+    needs: packages
+    if: github.event_name == 'push' && vars.SIGNPATH_ORGANIZATION_ID != ''
+    runs-on: windows-latest
+    # The SignPath token is a secret of the release environment.
+    environment: release
+    permissions:
+      contents: read
+      actions: read
+    env:
+      VERSION: ${{ needs.packages.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: '{binaries,windows-packages}'
+          path: built
+          merge-multiple: true
+      - name: Collect the files to sign
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory unsigned | Out-Null
+          Copy-Item "built\signalith-$env:VERSION-x64.msi", built\signalith-windows-amd64.exe unsigned\
+      - id: unsigned
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-unsigned
+          path: unsigned/
+      - uses: signpath/github-action-submit-signing-request@f6d04783b4569d051e0c80105fe66e82819d0092 # v3.0
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'signalith' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          parameters: |
+            version: "${{ env.VERSION }}"
+          # Time for a maintainer to approve the request on SignPath.
+          wait-for-completion-timeout-in-seconds: 14400
+          output-artifact-directory: signed
+      - name: Check the signatures
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem signed -Include *.msi, *.exe -Recurse
+          if ($files.Count -ne 2) { throw "expected the .msi and the .exe back from SignPath, got $($files.Name -join ', ')" }
+          foreach ($f in $files) {
+            $sig = Get-AuthenticodeSignature $f.FullName
+            Write-Host "$($f.Name): $($sig.Status), $($sig.SignerCertificate.Subject)"
+            if ($sig.Status -ne 'Valid') { throw "$($f.Name) is not validly signed" }
+          }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-signed
+          path: signed/
+
+  publish:
+    needs: [packages, image, image-scan, image-publish, chart, windows-signing]
+    # Also when windows-signing is skipped (no SignPath set up, or a dry run)
+    # and image-scan is (a dry run).
+    if: ${{ !cancelled() && needs.packages.result == 'success' && needs.image.result == 'success' && needs.chart.result == 'success' && needs.windows-signing.result != 'failure' && (needs.image-scan.result == 'success' || (github.event_name != 'push' && needs.image-scan.result == 'skipped')) && (needs.image-publish.result == 'success' || (github.event_name != 'push' && needs.image-publish.result == 'skipped')) }}
+    runs-on: ubuntu-latest
+    # For the GPG key, a secret of the release environment; a dry run has
+    # none, so it signs the checksums with Sigstore only.
+    environment: ${{ github.event_name == 'push' && 'release' || '' }}
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ needs.packages.outputs.version }}
+      PUBLISH: ${{ github.event_name == 'push' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: '{binaries,linux-packages,windows-packages,helm-chart}'
+          path: release
+          merge-multiple: true
+      - name: Use the signed Windows files
+        if: needs.windows-signing.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-signed
+          path: release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent-programs
+          path: ${{ runner.temp }}/agent-programs
+      - name: Install script and Windows zip
+        run: |
+          # The script that installs a server and joins it to a cluster (each
+          # server hands out the same one), and the program with install.ps1
+          # and the agent programs for Windows computers set up without the
+          # .msi. Made before the
+          # checksums, so they cover both.
+          cp deploy/linux/install.sh release/install.sh
+          name="signalith-$VERSION-windows-amd64"
+          mkdir "$RUNNER_TEMP/$name"
+          cp release/signalith-windows-amd64.exe "$RUNNER_TEMP/$name/signalith.exe"
+          cp deploy/windows/install.ps1 LICENSE NOTICE "$RUNNER_TEMP/$name/"
+          # The agent programs next to signalith.exe, where it looks for them.
+          cp -r "$RUNNER_TEMP/agent-programs" "$RUNNER_TEMP/$name/agents"
+          (cd "$RUNNER_TEMP" && zip -qr "$GITHUB_WORKSPACE/release/$name.zip" "$name")
+      - name: Docker quick start locked to the image
+        env:
+          IMAGE: ${{ needs.image.outputs.image }}
+          DIGEST: ${{ needs.image.outputs.digest }}
+        run: |
+          # deploy/docker with Signalith's image as IMAGE:VERSION@DIGEST,
+          # the image this release pushed and signed. Made before the
+          # checksums, so they cover it. A dry run that got no digest from
+          # the build uses a placeholder.
+          if [ -z "$DIGEST" ] && [ "$PUBLISH" != true ]; then
+            DIGEST=sha256:0000000000000000000000000000000000000000000000000000000000000000
+          fi
+          sh .github/scripts/docker-release.sh "$VERSION" "$IMAGE" "$DIGEST" release
+      - uses: anchore/sbom-action/download-syft@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+        id: syft
+        with:
+          syft-version: v1.33.0
+      - name: SBOM
+        run: |
+          # What the program is built from: its Go modules and the Go
+          # standard library, read from the program itself, in SPDX and
+          # CycloneDX. The web UI's fonts and icons are listed in NOTICE.
+          cd release
+          "${{ steps.syft.outputs.cmd }}" scan file:signalith-linux-amd64 \
+            --source-name signalith --source-version "$VERSION" \
+            -o "spdx-json=signalith-$VERSION.spdx.json" -o "cyclonedx-json=signalith-$VERSION.cdx.json"
+      - name: Checksums
+        run: |
+          cd release
+          sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
+      - name: Sign the checksums with GPG
+        env:
+          GPG_KEY: ${{ secrets.SIGNALITH_GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.SIGNALITH_GPG_PASSPHRASE }}
+        run: |
+          if [ -z "$GPG_KEY" ]; then
+            echo "::warning::No SIGNALITH_GPG_PRIVATE_KEY secret, so the checksums and Linux packages are not GPG-signed (Sigstore signatures are made anyway). docs/releasing.md says how to add the key."
+            exit 0
+          fi
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"; mkdir -m 700 "$GNUPGHOME"
+          printf '%s\n' "$GPG_KEY" | gpg --batch --import
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$GPG_PASSPHRASE" --armor --detach-sign -o release/SHA256SUMS.asc release/SHA256SUMS
+          gpg --armor --export > release/signalith-release-key.asc
+          gpg --verify release/SHA256SUMS.asc release/SHA256SUMS
+          rm -rf "$GNUPGHOME"
+      # Only a tag gets Sigstore signatures and provenance: a dry run's
+      # would name a version and ref that were never released.
+      - if: env.PUBLISH == 'true'
+        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      - name: Sign the checksums with Sigstore
+        if: env.PUBLISH == 'true'
+        run: |
+          cosign sign-blob --yes --bundle release/SHA256SUMS.sigstore.json release/SHA256SUMS
+          cosign verify-blob --bundle release/SHA256SUMS.sigstore.json \
+            --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@${GITHUB_REF}" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com release/SHA256SUMS
+      - if: env.PUBLISH == 'true'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: release/SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: release/
+      - name: Write the release notes
+        run: |
+          # This version's own notes (.github/releases/0.3.0.md, also used
+          # for its -rc versions) when there are any, then how to install
+          # and check it. The GPG lines only when the checksums were signed
+          # with GPG. A dry run shows the notes in its summary.
+          notes=".github/releases/${VERSION%%-*}.md"
+          gpg_line='s/^{GPG}//'
+          [ -f release/SHA256SUMS.asc ] || gpg_line='/^{GPG}/d'
+          { [ ! -f "$notes" ] || cat "$notes"
+            sed -e "s/{VERSION}/$VERSION/g" -e "$gpg_line" .github/release-notes.md
+          } > "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish the release
+        if: env.PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          pre=""
+          case "$VERSION" in *-*) pre=--prerelease ;; esac
+          gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --verify-tag $pre \
+            --title "Signalith $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --generate-notes

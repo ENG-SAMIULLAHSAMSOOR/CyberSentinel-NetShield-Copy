@@ -1,0 +1,19 @@
+{
+    "module": "CyberSentinel Windows Integration",
+    "version": "0.1.0",
+    "generated_at": "2026-12-03T17:14:15.144147+00:00",
+    "data_source": "Windows Sysmon",
+    "mode": "bounded_batch",
+    "events_processed": 505,
+    "event_distribution": {
+        "process_creation": 200,
+        "network_connection": 200,
+        "authentication_failure": 5,
+        "authentication_success": 100
+    },
+    "unique_record_ids": 505,
+    "findings_count": 0,
+    "severity_distribution": {},
+    "findings": [],
+    "automatic_response": false
+}

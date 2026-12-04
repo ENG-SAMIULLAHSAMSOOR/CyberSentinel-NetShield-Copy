@@ -1,0 +1,6 @@
+"Type","Count","Status"
+"process_creation","200","Collected"
+"network_connection","200","Collected"
+"authentication_failure","5","Collected"
+"authentication_success","100","Collected"
+"security_group_membership_change","0","No matching events"

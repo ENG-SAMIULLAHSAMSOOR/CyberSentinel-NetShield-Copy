@@ -1,0 +1,65 @@
+{
+    "module": "CyberSentinel Network Analysis",
+    "version": "0.1.0",
+    "generated_at": "2026-12-03T17:04:41.935975+00:00",
+    "total_events": 200,
+    "categories": {
+        "other_network_activity": 2,
+        "udp_5353_requires_review": 198
+    },
+    "top_processes": [
+        [
+            "mscopilot.exe",
+            105
+        ],
+        [
+            "svchost.exe",
+            95
+        ]
+    ],
+    "top_destinations": [
+        [
+            "172.16.118.255",
+            7
+        ],
+        [
+            "172.16.123.80",
+            6
+        ],
+        [
+            "172.16.114.243",
+            6
+        ],
+        [
+            "172.16.115.21",
+            6
+        ],
+        [
+            "172.16.115.208",
+            6
+        ],
+        [
+            "172.16.121.36",
+            6
+        ],
+        [
+            "172.16.117.239",
+            6
+        ],
+        [
+            "172.16.118.157",
+            4
+        ],
+        [
+            "172.16.118.235",
+            4
+        ],
+        [
+            "172.16.125.182",
+            4
+        ]
+    ],
+    "raw_events_preserved": true,
+    "automatic_blocking": false,
+    "mode": "offline_analysis"
+}

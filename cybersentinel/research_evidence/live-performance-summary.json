@@ -1,0 +1,11 @@
+﻿{
+    "Cycles":  5,
+    "TotalReceived":  10001,
+    "TotalAccepted":  10001,
+    "TotalDuplicates":  0,
+    "TotalNewFindings":  0,
+    "AverageCycleSeconds":  42.062,
+    "FinalSysmonBacklog":  true,
+    "FinalSecurityBacklog":  false,
+    "DatabaseIntegrity":  "ok"
+}

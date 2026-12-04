@@ -1,0 +1,296 @@
+name: Packages
+# Builds Signalith's .deb, .rpm and .msi packages and tests installing,
+# upgrading and removing each one. CI runs it on every change (unsigned
+# packages, nothing published); the Release workflow runs it for a release,
+# with the signing keys, and publishes what it built.
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Version to build (empty in CI, which builds one above the latest release)
+        type: string
+        default: ""
+      sign:
+        description: Sign the agent programs (a release tag only; see docs/releasing.md)
+        type: boolean
+        default: false
+    secrets:
+      SIGNALITH_GPG_PRIVATE_KEY:
+        required: false
+      SIGNALITH_GPG_PASSPHRASE:
+        required: false
+    outputs:
+      version:
+        value: ${{ jobs.versions.outputs.version }}
+
+permissions:
+  contents: read
+
+jobs:
+  versions:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      previous: ${{ steps.v.outputs.previous }}
+      previous_release: ${{ steps.v.outputs.previous_release }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Passed through the environment, never pasted into the script, and
+          # checked: empty, or a version such as 0.4.2 or v0.4.2-rc.1.
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ -n "$INPUT_VERSION" ] && ! printf '%s' "$INPUT_VERSION" | grep -Eqx 'v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?'; then
+            echo "::error::version must look like 0.4.2 or v0.4.2-rc.1"
+            exit 1
+          fi
+          .github/scripts/package-versions.sh "$INPUT_VERSION" | tee -a "$GITHUB_OUTPUT"
+
+  binaries:
+    needs: versions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          # A release builds from scratch, not from a cache other runs wrote.
+          cache: ${{ !inputs.sign }}
+      - run: go install github.com/tc-hib/go-winres@v0.3.3
+      - name: Build for Linux (amd64, arm64) and Windows (amd64)
+        env:
+          VERSION: ${{ needs.versions.outputs.version }}
+          PREVIOUS: ${{ needs.versions.outputs.previous }}
+          PREVIOUS_RELEASE: ${{ needs.versions.outputs.previous_release }}
+        run: |
+          build() {
+            # signalith.exe carries its name, version and icon, which Windows
+            # shows in Properties and code signing checks.
+            (cd cmd/signalith && go-winres simply --arch amd64 --manifest none \
+              --icon ../../deploy/windows/msi/signalith.ico --product-name Signalith \
+              --product-version "$1" --file-version "${1%%-*}.0" --original-filename signalith.exe \
+              --file-description "Signalith SIEM" --copyright "Signalith contributors, Apache License 2.0")
+            for target in linux/amd64 linux/arm64 windows/amd64; do
+              os=${target%/*}; arch=${target#*/}; ext=""; [ "$os" = windows ] && ext=.exe
+              GOOS=$os GOARCH=$arch CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$1" -o "$2/signalith-$os-$arch$ext" ./cmd/signalith
+            done
+            rm cmd/signalith/rsrc_windows_amd64.syso
+          }
+          build "$VERSION" dist
+          # Without a release to upgrade from, the tests upgrade from this
+          # code built as 0.0.0.
+          [ -n "$PREVIOUS_RELEASE" ] || build "$PREVIOUS" previous
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: binaries
+          path: dist/
+      - if: needs.versions.outputs.previous_release == ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: previous-binaries
+          path: previous/
+
+  # The Signalith Agent's programs, which every package carries for the
+  # server to hand out.
+  agents:
+    needs: versions
+    runs-on: ubuntu-latest
+    # The agent release key is a secret of the release environment, which
+    # GitHub hands only to runs of a v* tag (docs/releasing.md); CI and dry
+    # runs build unsigned agent programs.
+    environment: ${{ inputs.sign && 'release' || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          # A release builds from scratch, not from a cache other runs wrote.
+          cache: ${{ !inputs.sign }}
+      - name: Build the agent programs
+        env:
+          VERSION: ${{ needs.versions.outputs.version }}
+          SIGNALITH_AGENT_KEY: ${{ secrets.SIGNALITH_AGENT_KEY }}
+        run: deploy/packages/build-agents.sh "$VERSION" agents
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-programs
+          path: agents/
+
+  linux:
+    needs: [versions, binaries, agents]
+    runs-on: ubuntu-latest
+    # The package signing key is a secret of the release environment too.
+    environment: ${{ inputs.sign && 'release' || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          # A release builds from scratch, not from a cache other runs wrote.
+          cache: ${{ !inputs.sign }}
+      - run: go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.43.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: binaries
+          path: bin
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent-programs
+          path: agents
+      - name: Build the .deb and .rpm packages
+        env:
+          VERSION: ${{ needs.versions.outputs.version }}
+          GPG_KEY: ${{ secrets.SIGNALITH_GPG_PRIVATE_KEY }}
+          NFPM_PASSPHRASE: ${{ secrets.SIGNALITH_GPG_PASSPHRASE }}
+          SIGNALITH_AGENTS_DIR: agents
+        run: |
+          if [ -n "$GPG_KEY" ]; then
+            export SIGNALITH_GPG_KEY_FILE="$RUNNER_TEMP/signing-key.asc"
+            printf '%s\n' "$GPG_KEY" > "$SIGNALITH_GPG_KEY_FILE"
+          fi
+          deploy/packages/build.sh "$VERSION" packages bin
+          rm -f "$RUNNER_TEMP/signing-key.asc"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-packages
+          path: packages/
+      - if: needs.versions.outputs.previous_release == ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: previous-binaries
+          path: previous-bin
+      - name: Get the packages to upgrade from
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS: ${{ needs.versions.outputs.previous }}
+          PREVIOUS_RELEASE: ${{ needs.versions.outputs.previous_release }}
+        run: |
+          if [ -n "$PREVIOUS_RELEASE" ]; then
+            gh release download "$PREVIOUS_RELEASE" --repo "$GITHUB_REPOSITORY" --dir previous --pattern '*_amd64.deb' --pattern '*.x86_64.rpm'
+          else
+            deploy/packages/build.sh "$PREVIOUS" previous previous-bin
+          fi
+      - name: Install, upgrade and remove the .deb
+        env:
+          VERSION: ${{ needs.versions.outputs.version }}
+        run: .github/scripts/test-deb.sh previous/*_amd64.deb packages/*_amd64.deb "$VERSION"
+      - name: Install, upgrade and remove the .rpm
+        env:
+          VERSION: ${{ needs.versions.outputs.version }}
+        run: |
+          mkdir rpms && cp previous/*.x86_64.rpm rpms/previous.rpm && cp packages/*.x86_64.rpm rpms/new.rpm
+          .github/scripts/test-rpm.sh rpms/previous.rpm rpms/new.rpm "$VERSION"
+      - name: Install from the apt and dnf repositories
+        env:
+          VERSION: ${{ needs.versions.outputs.version }}
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq apt-utils createrepo-c rpm
+          .github/scripts/test-repos.sh packages "$VERSION"
+
+  windows:
+    needs: [versions, binaries, agents]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: binaries
+          path: bin
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent-programs
+          path: agents
+      - name: Build the .msi
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.versions.outputs.version }}
+        run: .\deploy\windows\msi\build.ps1 -Version $env:VERSION -Exe bin\signalith-windows-amd64.exe -Agents agents -Out packages
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-packages
+          path: packages/
+      - if: needs.versions.outputs.previous_release == ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: previous-binaries
+          path: previous-bin
+      - name: Get the .msi to upgrade from
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS: ${{ needs.versions.outputs.previous }}
+          PREVIOUS_RELEASE: ${{ needs.versions.outputs.previous_release }}
+        run: |
+          if ($env:PREVIOUS_RELEASE) {
+            gh release download $env:PREVIOUS_RELEASE --repo $env:GITHUB_REPOSITORY --dir previous --pattern '*.msi'
+          } else {
+            .\deploy\windows\msi\build.ps1 -Version $env:PREVIOUS -Exe previous-bin\signalith-windows-amd64.exe -Agents agents -Out previous
+          }
+      # The .msi to upgrade from, for the Windows on ARM test below.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-previous
+          path: previous/*.msi
+          if-no-files-found: error
+      - name: Install, upgrade and uninstall the .msi
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.versions.outputs.version }}
+        run: .github/scripts/test-msi.ps1 -Previous (Get-Item previous\*.msi).FullName -New (Get-Item packages\*.msi).FullName -Version $env:VERSION
+      - name: Installer logs
+        if: failure()
+        shell: pwsh
+        run: |
+          Get-Content "$env:windir\Temp\signalith-install.log" -ErrorAction SilentlyContinue
+          Write-Host "== signalith.log"
+          Get-Content "$env:ProgramData\Signalith\signalith.log" -Tail 100 -ErrorAction SilentlyContinue
+          Write-Host "== Application events from Signalith"
+          Get-WinEvent -FilterHashtable @{ LogName = "Application"; ProviderName = "Signalith" } -MaxEvents 30 -ErrorAction SilentlyContinue | Format-List TimeCreated, Message
+          Write-Host "== Service Control Manager events"
+          Get-WinEvent -FilterHashtable @{ LogName = "System"; ProviderName = "Service Control Manager" } -MaxEvents 15 -ErrorAction SilentlyContinue | Format-List TimeCreated, Message
+          Get-ChildItem $env:RUNNER_TEMP -Filter 'msi-*.log' | ForEach-Object { Write-Host "== $($_.Name)"; Select-String -Path $_.FullName -Pattern 'Return value 3' -Context 30,2 | Select-Object -First 1 }
+
+  # The x64 .msi on Windows on ARM (arm64), where it runs under Windows' x64
+  # emulation: the same install, upgrade and uninstall test. Not on pull
+  # requests, to spare Windows runners. A failure fails the run, as on x64.
+  windows-arm:
+    needs: [versions, windows]
+    if: github.event_name != 'pull_request'
+    runs-on: windows-11-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-packages
+          path: packages
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-previous
+          path: previous
+      - name: Install, upgrade and uninstall the .msi under emulation
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.versions.outputs.version }}
+        run: .github/scripts/test-msi.ps1 -Previous (Get-Item previous\*.msi).FullName -New (Get-Item packages\*.msi).FullName -Version $env:VERSION
+      - name: Installer logs
+        if: failure()
+        shell: pwsh
+        run: |
+          Get-Content "$env:windir\Temp\signalith-install.log" -ErrorAction SilentlyContinue
+          Get-Content "$env:ProgramData\Signalith\signalith.log" -Tail 100 -ErrorAction SilentlyContinue

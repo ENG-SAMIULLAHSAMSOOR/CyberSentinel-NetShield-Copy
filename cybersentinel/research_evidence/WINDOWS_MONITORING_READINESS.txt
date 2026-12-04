@@ -1,0 +1,93 @@
+﻿===== WINDOWS LOG AVAILABILITY =====
+
+LogName     RecordCount IsEnabled
+-------     ----------- ---------
+System            37429      True
+Application        2962      True
+
+
+
+===== WINDOWS COLLECTOR FILES =====
+C:\Users\User\Downloads\second one cyberS\CyberSentinel\docs\agent-tokens.md
+C:\Users\User\Downloads\second one cyberS\CyberSentinel\docs\signalith-agent.md
+C:\Users\User\Downloads\second one cyberS\CyberSentinel\deploy\agent_macos_test.go
+C:\Users\User\Downloads\second one cyberS\CyberSentinel\deploy\agent_ps1_test.go
+C:\Users\User\Downloads\second one cyberS\CyberSentinel\deploy\agent_test.go
+C:\Users\User\Downloads\second one cyberS\CyberSentinel\deploy\helm_syslog_test.go
+C:\Users\User\Downloads\second one cyberS\CyberSentinel\deploy\install_ps1_links_windows_test.go
+C:\Users\User\Downloads\second one cyberS\CyberSentinel\deploy\install_ps1_syslog_test.go
+C:\Users\User\Downloads\second one cyberS\CyberSentinel\deploy\needonci_windows_test.go
+C:\Users\User\Downloads\second one cyberS\CyberSentinel\deploy\helm\ci\syslog-plain.sh
+C:\Users\User\Downloads\second one cyberS\CyberSentinel\deploy\packages\build-agents.sh
+C:\Users\User\Downloads\second one cyberS\CyberSentinel\deploy\sensor\systemd\signalith-fluent-bit.service
+===== INGESTION DOCUMENTATION =====
+
+
+Path       : C:\Users\User\Downloads\second one cyberS\CyberSentinel\docs\antivirus.md
+LineNumber : 18
+Line       : | Microsoft Defender Antivirus | The Windows agent or the OpenTelemetry Collector, with no extra setup | [Microsoft 
+             Defender](#microsoft-defender) |
+
+Path       : C:\Users\User\Downloads\second one cyberS\CyberSentinel\docs\antivirus.md
+LineNumber : 27
+Line       : The Windows agent reads the `Microsoft-Windows-Windows Defender/Operational`
+
+Path       : C:\Users\User\Downloads\second one cyberS\CyberSentinel\docs\detections.md
+LineNumber : 970
+Line       : PowerShell** on the Add data page adds it to the Windows agent and the OpenTelemetry
+
+Path       : C:\Users\User\Downloads\second one cyberS\CyberSentinel\docs\detections.md
+LineNumber : 1061
+Line       : `starter`) that read only what hosts send as installed: the Windows event logs
+
+Path       : C:\Users\User\Downloads\second one cyberS\CyberSentinel\docs\detections.md
+LineNumber : 1486
+Line       : Windows version without any audit setting, and the Windows agent collects the System
+
+Path       : C:\Users\User\Downloads\second one cyberS\CyberSentinel\docs\detections.md
+LineNumber : 1510
+Line       : The Windows agent collects the Application log. A rule about the rendered message
+
+Path       : C:\Users\User\Downloads\second one cyberS\CyberSentinel\docs\detections.md
+LineNumber : 1531
+Line       : `wmi_operation`). The Windows agent collects these logs, which Windows keeps by default.
+
+Path       : C:\Users\User\Downloads\second one cyberS\CyberSentinel\docs\install-packages.md
+LineNumber : 234
+Line       : Signalith's own log is `C:\ProgramData\Signalith\signalith.log`; when the service cannot start, the reason is also in the 
+             Windows Event Log (**Application**, source **Signalith**).
+
+Path       : C:\Users\User\Downloads\second one cyberS\CyberSentinel\docs\multi-server.md
+LineNumber : 268
+Line       : | 6 | It joined, but the service did not start. | `sudo journalctl -u signalith -n 50`, or the Windows event log. |
+
+Path       : C:\Users\User\Downloads\second one cyberS\CyberSentinel\docs\network-sensor.md
+LineNumber : 724
+Line       : sender can set, so a Linux or Windows agent's token, an OpenTelemetry sender or syslog
+
+Path       : C:\Users\User\Downloads\second one cyberS\CyberSentinel\docs\query-language.md
+LineNumber : 52
+Line       : | `sourcetype`, `source` | Every event has its format as `sourcetype` (`WinEventLog:Security`, `linux:auth`, `aws:cloudtrail`) 
+             and where it was read from as `source`, as in Splunk: the log file (`/var/log/auth.log`), the Windows event log 
+             (`WinEventLog:Security`), `journald`, or how it arrived (`syslog`, `otlp`, `osquery`, `agent`). A sender's own `source` is 
+             kept. `stats count by sourcetype, source` shows what is coming in. Events stored before Signalith 0.3.0 have no `source`, and 
+             Linux agents installed before it give auth and audit lines the source `agent` until they are installed again from **Add data** |
+
+Path       : C:\Users\User\Downloads\second one cyberS\CyberSentinel\docs\signalith-agent.md
+LineNumber : 118
+Line       :   journal, Windows event logs) and sends them to the Signalith server it was installed
+
+Path       : C:\Users\User\Downloads\second one cyberS\CyberSentinel\docs\users.md
+LineNumber : 1252
+Line       : its log (journald, the Windows event log, or the container's output), with
+
+
+
+
+===== ALERT CLASSIFICATION =====
+[(1, 'test', 'informational', 'informational'), (2, 'test', 'informational', 'informational')]
+===== CONTAINER STATUS =====
+CONTAINER ID   IMAGE                                COMMAND                  CREATED          STATUS                 PORTS                                                                                                                            NAMES
+57387f3a5690   cybersentinel-alert-gateway:0.2.0    "python /app/gatewayΓÇª"   10 minutes ago   Up 10 minutes          8080/tcp                                                                                                                         cybersentinel-alert-gateway
+5e0cd6ac999a   signalith:local                      "/usr/local/bin/signΓÇª"   36 minutes ago   Up 36 minutes          127.0.0.1:6514->6514/tcp, 127.0.0.1:7779->7779/tcp, 127.0.0.1:9000->9000/tcp, 127.0.0.1:514->5514/tcp, 127.0.0.1:514->5514/udp   cybersentinel-signalith-1
+4ac23c039ee5   opensearchproject/opensearch:3.9.0   "sh -c 'if [ -s confΓÇª"   4 hours ago      Up 4 hours (healthy)   9200/tcp, 9300/tcp, 9600/tcp, 9650/tcp                                                                                           cybersentinel-opensearch-1

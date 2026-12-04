@@ -1,0 +1,70 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "CyberSentinel: Check",
+      "type": "shell",
+      "command": "powershell",
+      "args": [
+        "-NoProfile",
+        "-File",
+        "${workspaceFolder}/scripts/cybersentinel.ps1",
+        "-Action",
+        "Check"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "CyberSentinel: Start",
+      "type": "shell",
+      "command": "powershell",
+      "args": [
+        "-NoProfile",
+        "-File",
+        "${workspaceFolder}/scripts/cybersentinel.ps1",
+        "-Action",
+        "Start"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "CyberSentinel: Status",
+      "type": "shell",
+      "command": "powershell",
+      "args": [
+        "-NoProfile",
+        "-File",
+        "${workspaceFolder}/scripts/cybersentinel.ps1",
+        "-Action",
+        "Status"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "CyberSentinel: Logs",
+      "type": "shell",
+      "command": "powershell",
+      "args": [
+        "-NoProfile",
+        "-File",
+        "${workspaceFolder}/scripts/cybersentinel.ps1",
+        "-Action",
+        "Logs"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "CyberSentinel: Stop",
+      "type": "shell",
+      "command": "powershell",
+      "args": [
+        "-NoProfile",
+        "-File",
+        "${workspaceFolder}/scripts/cybersentinel.ps1",
+        "-Action",
+        "Stop"
+      ],
+      "problemMatcher": []
+    }
+  ]
+}

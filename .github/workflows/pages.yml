@@ -1,0 +1,149 @@
+name: Website
+# Publishes site/ (the project website) to GitHub Pages at https://signalith.io,
+# with the documentation (mkdocs.yml, docs/) built into it at /docs/, and the
+# signed apt and dnf repositories (deploy/repos) at /apt/ and /rpm/, rebuilt
+# from the newest releases' packages, including after each Release run and
+# twice a week.
+# Pages must be set to deploy from GitHub Actions (Settings > Pages > Build and
+# deployment > Source), with signalith.io as its custom domain there; with
+# Actions deployments the custom domain is that setting, not a CNAME file.
+# The repositories are signed in a job of their own, in the "signing"
+# environment, which holds the GPG key and lets only main use it
+# (docs/releasing.md); the job that publishes never sees the key.
+on:
+  push:
+    branches: [main]
+    paths: ['site/**', 'docs/**', 'mkdocs.yml', 'deploy/repos/**', '.github/scripts/repo-packages.sh', '.github/scripts/llms-full.sh', '.github/workflows/pages.yml']
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  # Twice a week, so the apt repository's Valid-Until (14 days,
+  # deploy/repos/build.sh) survives two missed runs in a row.
+  schedule:
+    - cron: '41 5 * * 1,4'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  # apt and dnf need the repositories signed, so they are left out until
+  # the GPG key is set up (docs/releasing.md).
+  repos:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    environment: signing
+    # attestations: read, to check each package against its release's
+    # build provenance before signing, and actions: read, to check its
+    # release commit is on main and passed CI there (repo-packages.sh).
+    permissions:
+      contents: read
+      attestations: read
+      actions: read
+    outputs:
+      built: ${{ steps.build.outputs.built }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the apt and dnf repositories
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GPG_KEY: ${{ secrets.SIGNALITH_GPG_PRIVATE_KEY }}
+          SIGNALITH_GPG_PASSPHRASE: ${{ secrets.SIGNALITH_GPG_PASSPHRASE }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/repos"
+          if [ -z "$GPG_KEY" ]; then
+            echo "::warning::No SIGNALITH_GPG_PRIVATE_KEY secret, so the website has no apt and dnf repositories. docs/releasing.md says how to add the key."
+            exit 0
+          fi
+          .github/scripts/repo-packages.sh "$RUNNER_TEMP/repo-packages"
+          if ! ls "$RUNNER_TEMP"/repo-packages/*.deb >/dev/null 2>&1; then
+            echo "::warning::No release has Linux packages yet, so the website has no apt and dnf repositories."
+            exit 0
+          fi
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq apt-utils createrepo-c rpm
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          mkdir -m 700 "$GNUPGHOME"
+          printf '%s\n' "$GPG_KEY" | gpg --batch --import
+          deploy/repos/build.sh "$RUNNER_TEMP/repo-packages" "$RUNNER_TEMP/repos" https://signalith.io
+          rm -rf "$GNUPGHOME"
+          echo built=true >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.build.outputs.built == 'true'
+        with:
+          name: repos
+          path: ${{ runner.temp }}/repos
+          if-no-files-found: error
+
+  # The website and docs are built in a job that can only read the code, so
+  # the docs tools installed from PyPI never run where Pages can be written.
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The docs are built as the Docs workflow checks them (--strict, every
+      # package pinned by hash in docs/requirements.txt), into a copy of site/.
+      - name: Build the docs into the website
+        run: |
+          python3 -m venv "$RUNNER_TEMP/mkdocs"
+          "$RUNNER_TEMP/mkdocs/bin/python" -m pip install --disable-pip-version-check --require-hashes -r docs/requirements.txt
+          cp -R site "$RUNNER_TEMP/pages"
+          "$RUNNER_TEMP/mkdocs/bin/mkdocs" build --strict -d "$RUNNER_TEMP/pages/docs"
+      # llms.txt (in site/) is a short summary for AI assistants and search
+      # tools; llms-full.txt adds every docs page to it as one Markdown file.
+      - name: Build llms-full.txt
+        run: .github/scripts/llms-full.sh "$RUNNER_TEMP/pages/llms-full.txt"
+      # site/.well-known/security.txt (RFC 9116) must be published; an
+      # artifact step that drops hidden files would lose it.
+      - name: Check security.txt is in the website
+        run: test -s "$RUNNER_TEMP/pages/.well-known/security.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pages
+          path: ${{ runner.temp }}/pages
+          include-hidden-files: true
+          if-no-files-found: error
+
+  deploy:
+    needs: [repos, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Get the website
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pages
+          path: ${{ runner.temp }}/pages
+      # The signed apt/ and rpm/ folders, when the repos job made them.
+      - name: Add the apt and dnf repositories to the website
+        if: needs.repos.outputs.built == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: repos
+          path: ${{ runner.temp }}/pages
+      - name: Check security.txt is still there
+        run: test -s "$RUNNER_TEMP/pages/.well-known/security.txt"
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: ${{ runner.temp }}/pages
+          # Without this, site/.well-known/ (security.txt) is left out.
+          include-hidden-files: true
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

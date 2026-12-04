@@ -1,0 +1,122 @@
+#cloud-config
+# Every Linux machine of the lab. signalith-1 also gets the setup script,
+# which installs the rest from there (see lab-setup.sh).
+hostname: ${name}
+fqdn: ${name}.lab.internal
+# The lab's names are added to /etc/hosts below; keep cloud-init from
+# writing the file again over them.
+manage_etc_hosts: false
+package_update: true
+packages:
+  - curl
+  - git
+  - jq
+  - python3-yaml
+  - nftables
+write_files:
+  # The cloud's metadata service hands out this machine's user data, which
+  # on signalith-1 holds the lab's first SSH key (retired by lab-setup as
+  # soon as the machines are up). Only root (cloud-init) may reach it during
+  # boot, nothing at all once cloud-init has finished, and never a
+  # container.
+  - path: /etc/lab-metadata.nft
+    content: |
+      table inet lab_metadata
+      delete table inet lab_metadata
+      table inet lab_metadata {
+        chain output {
+          type filter hook output priority 0; policy accept;
+          ip daddr 169.254.169.254 meta skuid != 0 drop
+        }
+        chain forward {
+          type filter hook forward priority 0; policy accept;
+          ip daddr 169.254.169.254 drop
+        }
+      }
+  - path: /etc/systemd/system/lab-metadata.service
+    content: |
+      [Unit]
+      Description=Block the cloud metadata service for all but root
+      DefaultDependencies=no
+      Before=network-pre.target
+      Wants=network-pre.target
+
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      ExecStart=/usr/sbin/nft -f /etc/lab-metadata.nft
+
+      [Install]
+      WantedBy=sysinit.target
+  - path: /etc/systemd/system/lab-metadata-closed.service
+    content: |
+      [Unit]
+      Description=Block the cloud metadata service for root too
+      Requires=lab-metadata.service
+      After=lab-metadata.service cloud-final.service
+
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      ExecStart=/usr/sbin/nft add rule inet lab_metadata output ip daddr 169.254.169.254 drop
+
+      [Install]
+      WantedBy=multi-user.target
+  - path: /etc/hosts
+    append: true
+    encoding: b64
+    content: ${base64encode("\n# Signalith lab\n${hosts}\n")}
+  # The private network's card sometimes comes up after the first boot's
+  # network setup, without an address: ask for one on every card but eth0.
+  - path: /etc/netplan/60-lab-private.yaml
+    permissions: "0600"
+    content: |
+      network:
+        version: 2
+        ethernets:
+          lab-private:
+            match:
+              name: "en*"
+            dhcp4: true
+  - path: /root/.ssh/authorized_keys
+    append: true
+    encoding: b64
+    content: ${base64encode("${trimspace(lab_key)} signalith-lab-setup\n")}
+%{ if conductor ~}
+  # The first key: lab-setup replaces it with one signalith-1 makes, and
+  # takes it off every machine, before it does anything else (SH-27).
+  - path: /root/lab/id_lab_boot
+    permissions: "0600"
+    encoding: b64
+    content: ${base64encode(private_key)}
+  - path: /root/lab/lab.json
+    permissions: "0600"
+    encoding: b64
+    content: ${base64encode(lab_json)}
+  - path: /usr/local/sbin/lab-setup
+    permissions: "0755"
+    encoding: gz+b64
+    content: ${setup}
+  - path: /etc/systemd/system/lab-setup.service
+    content: |
+      [Unit]
+      Description=Signalith lab setup
+      After=network-online.target cloud-final.service
+      Wants=network-online.target
+
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/local/sbin/lab-setup
+      StandardOutput=append:/var/log/lab-setup.log
+      StandardError=append:/var/log/lab-setup.log
+      TimeoutStartSec=infinity
+%{ endif ~}
+runcmd:
+  - netplan apply
+  - systemctl daemon-reload
+  - systemctl enable --now lab-metadata.service
+  - systemctl enable lab-metadata-closed.service
+  - systemctl start --no-block lab-metadata-closed.service
+%{ if conductor ~}
+  - systemctl start --no-block lab-setup.service
+%{ endif ~}

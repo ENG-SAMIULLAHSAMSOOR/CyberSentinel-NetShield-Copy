@@ -1,0 +1,515 @@
+﻿{
+  "checked_at": "2026-12-03T14:11:01.444086332Z",
+  "server": {
+    "name": "signalith-1",
+    "version": "dev",
+    "go": "go1.26.11",
+    "os": "linux",
+    "deployment": "docker",
+    "deployment_label": "Docker container"
+  },
+  "summary": {
+    "risk": 1,
+    "attention": 1,
+    "unknown": 2,
+    "good": 19
+  },
+  "fix_first": [
+    "host.files",
+    "transit.syslog"
+  ],
+  "groups": [
+    {
+      "id": "transit",
+      "title": "In transit",
+      "description": "Whether data is encrypted as it crosses the network."
+    },
+    {
+      "id": "rest",
+      "title": "At rest",
+      "description": "Whether stored passwords, keys and events are protected on disk."
+    },
+    {
+      "id": "use",
+      "title": "In use",
+      "description": "Whether secrets stay private while Signalith runs."
+    },
+    {
+      "id": "accounts",
+      "title": "Accounts and sign-in",
+      "description": "Who can sign in, and how well passwords and tokens are kept."
+    },
+    {
+      "id": "host",
+      "title": "This server",
+      "description": "How Signalith runs on this computer."
+    }
+  ],
+  "checks": [
+    {
+      "id": "transit.syslog",
+      "group": "transit",
+      "title": "Syslog",
+      "state": "attention",
+      "rank": 16,
+      "line": "Syslog over TLS is encrypted, but it asks devices for no certificate, and Signalith runs in a container here: where Docker shows every sender with its own address, as Docker Desktop and rootless Docker do, anyone who can reach port 6514 could send fake events.",
+      "details": [],
+      "fix": {
+        "label": "How to fix",
+        "steps": [
+          "Allow only the devices that send syslog to reach port 6514 in this computerΓÇÖs firewall.",
+          "Once a device has sent syslog, this page tells whether Signalith sees sendersΓÇÖ real addresses. If it does, list them in Allowed senders, such as 10.0.0.0/8."
+        ],
+        "setting": "syslog.allow",
+        "locked_by": "",
+        "page": null,
+        "action": "",
+        "docs": {
+          "file": "security.md",
+          "anchor": "syslog",
+          "url": "https://github.com/jrsamsanchez/signalith/blob/main/docs/security.md#syslog"
+        },
+        "commands": {}
+      },
+      "tip": null
+    },
+    {
+      "id": "transit.opensearch",
+      "group": "transit",
+      "title": "Connection to OpenSearch",
+      "state": "good",
+      "rank": 1,
+      "line": "Signalith reaches OpenSearch over HTTPS and checks its certificate.",
+      "details": [],
+      "fix": null,
+      "tip": null
+    },
+    {
+      "id": "transit.https",
+      "group": "transit",
+      "title": "HTTPS",
+      "state": "good",
+      "rank": 3,
+      "line": "The web page, the API and agents use HTTPS, with SignalithΓÇÖs own certificate.",
+      "details": [],
+      "fix": null,
+      "tip": null
+    },
+    {
+      "id": "transit.agents_plain",
+      "group": "transit",
+      "title": "Agents on plain HTTP",
+      "state": "good",
+      "rank": 11,
+      "line": "Agents can only send events over HTTPS.",
+      "details": [],
+      "fix": null,
+      "tip": null
+    },
+    {
+      "id": "transit.certificate",
+      "group": "transit",
+      "title": "HTTPS certificate",
+      "state": "good",
+      "rank": 12,
+      "line": "SignalithΓÇÖs own certificate is valid until 4 Jan 2028 and renews itself 30 days before.",
+      "details": [],
+      "fix": null,
+      "tip": null
+    },
+    {
+      "id": "transit.ca_scope",
+      "group": "transit",
+      "title": "Certificate authority",
+      "state": "good",
+      "rank": 13,
+      "line": "SignalithΓÇÖs certificate authority can vouch only for this server and for private network names, never for public websites.",
+      "details": [
+        "All the clusterΓÇÖs servers share this certificate authority, and its key is kept sealed in the shared settings, not on this serverΓÇÖs disk."
+      ],
+      "fix": null,
+      "tip": {
+        "label": "Standard or strict?",
+        "steps": [
+          "Computers that trust SignalithΓÇÖs certificate authority accept any certificate it makes. Both choices keep it from ever vouching for public websites.",
+          "Standard (in use). It can also vouch for private network names and addresses, such as intranet.corp or 192.168.1.5. If someone stole its key, they could pose as other private sites to computers that trust it. In a cluster the key is kept sealed with the cluster key, not on a serverΓÇÖs disk.",
+          "Strict. It can vouch only for the names it was made with.",
+          "All the clusterΓÇÖs servers share this certificate authority. Replacing it on the Servers page keeps its name limits."
+        ],
+        "setting": "",
+        "locked_by": "",
+        "page": null,
+        "action": "",
+        "docs": {
+          "file": "https.md",
+          "anchor": "how-far-the-certificate-authority-reaches",
+          "url": "https://github.com/jrsamsanchez/signalith/blob/main/docs/https.md#how-far-the-certificate-authority-reaches"
+        },
+        "commands": {}
+      }
+    },
+    {
+      "id": "transit.agent_port",
+      "group": "transit",
+      "title": "Agent port",
+      "state": "good",
+      "rank": 28,
+      "line": "Agents send to a port of their own (7779), and the web port turns them away.",
+      "details": [],
+      "fix": null,
+      "tip": null
+    },
+    {
+      "id": "rest.disk",
+      "group": "rest",
+      "title": "Disk encryption",
+      "state": "unknown",
+      "rank": 17,
+      "line": "Signalith runs in a container, so it canΓÇÖt see the disk under its files.",
+      "details": [],
+      "fix": {
+        "label": "How to check",
+        "steps": [
+          "Check the disk of the computer that runs the container."
+        ],
+        "setting": "",
+        "locked_by": "",
+        "page": null,
+        "action": "",
+        "docs": {
+          "file": "security.md",
+          "anchor": "disk-encryption",
+          "url": "https://github.com/jrsamsanchez/signalith/blob/main/docs/security.md#disk-encryption"
+        },
+        "commands": {
+          "docker": "lsblk -o NAME,TYPE,FSTYPE,MOUNTPOINTS",
+          "linux": "lsblk -o NAME,TYPE,FSTYPE,MOUNTPOINTS",
+          "windows": "manage-bde -status C:"
+        }
+      },
+      "tip": null
+    },
+    {
+      "id": "rest.opensearch_disk",
+      "group": "rest",
+      "title": "Where OpenSearch keeps events",
+      "state": "unknown",
+      "rank": 18,
+      "line": "OpenSearch runs in its own container. Its events are in the opensearch-data volume on this computerΓÇÖs disk, which Signalith canΓÇÖt see from its container.",
+      "details": [],
+      "fix": {
+        "label": "How to check",
+        "steps": [
+          "On the computer OpenSearch runs on, check the disk that holds its data folder (path.data in opensearch.yml)."
+        ],
+        "setting": "",
+        "locked_by": "",
+        "page": null,
+        "action": "",
+        "docs": {
+          "file": "security.md",
+          "anchor": "where-opensearch-keeps-events",
+          "url": "https://github.com/jrsamsanchez/signalith/blob/main/docs/security.md#where-opensearch-keeps-events"
+        },
+        "commands": {
+          "linux": "lsblk -o NAME,TYPE,FSTYPE,MOUNTPOINTS",
+          "windows": "manage-bde -status C:"
+        }
+      },
+      "tip": null
+    },
+    {
+      "id": "rest.opensearch_access",
+      "group": "rest",
+      "title": "Who can read OpenSearch",
+      "state": "good",
+      "rank": 2,
+      "line": "OpenSearch turns away anyone who doesnΓÇÖt sign in.",
+      "details": [],
+      "fix": null,
+      "tip": null
+    },
+    {
+      "id": "rest.master_key",
+      "group": "rest",
+      "title": "Master key",
+      "state": "good",
+      "rank": 8,
+      "line": "The master key is in the signalith-data volume, readable only by SignalithΓÇÖs account.",
+      "details": [],
+      "fix": null,
+      "tip": {
+        "label": "Make it stronger",
+        "steps": [
+          "Keep the key out of the volume as a Docker secret, so a backup of the volume doesnΓÇÖt hold the key next to what it protects."
+        ],
+        "setting": "",
+        "locked_by": "",
+        "page": null,
+        "action": "",
+        "docs": {
+          "file": "encryption.md",
+          "anchor": "docker",
+          "url": "https://github.com/jrsamsanchez/signalith/blob/main/docs/encryption.md#docker"
+        },
+        "commands": {}
+      }
+    },
+    {
+      "id": "rest.stored_secrets",
+      "group": "rest",
+      "title": "Stored passwords and keys",
+      "state": "good",
+      "rank": 10,
+      "line": "All 3 stored passwords and keys are encrypted with the master key.",
+      "details": [
+        "SignalithΓÇÖs HTTPS keys and the Docker setupΓÇÖs generated secrets are protected by file permissions, not by the master key (see File permissions)."
+      ],
+      "fix": null,
+      "tip": null
+    },
+    {
+      "id": "use.memory",
+      "group": "use",
+      "title": "Memory",
+      "state": "good",
+      "rank": 25,
+      "line": "SignalithΓÇÖs memory canΓÇÖt be saved in a crash dump, and other programs canΓÇÖt read it, except as root.",
+      "details": [
+        "Swap: on, so the system could write SignalithΓÇÖs memory to disk."
+      ],
+      "fix": null,
+      "tip": {
+        "label": "Make it stronger",
+        "steps": [
+          "Swap is on and not encrypted. Set memswap_limit equal to mem_limit for the signalith service, or encrypt swap on the computer that runs Docker.",
+          "For more protection, run Signalith in a confidential virtual machine (AMD SEV-SNP or Intel TDX), which is built to keep even its host from reading its memory."
+        ],
+        "setting": "",
+        "locked_by": "",
+        "page": null,
+        "action": "",
+        "docs": {
+          "file": "encryption.md",
+          "anchor": "in-use",
+          "url": "https://github.com/jrsamsanchez/signalith/blob/main/docs/encryption.md#in-use"
+        },
+        "commands": {}
+      }
+    },
+    {
+      "id": "accounts.builtin_password",
+      "group": "accounts",
+      "title": "Built-in adminΓÇÖs password",
+      "state": "good",
+      "rank": 4,
+      "line": "The built-in admin (signalithadmin) has a password of its own, last set 3 Dec 2026.",
+      "details": [],
+      "fix": null,
+      "tip": null
+    },
+    {
+      "id": "accounts.mfa",
+      "group": "accounts",
+      "title": "Two-step sign-in",
+      "state": "good",
+      "rank": 5,
+      "line": "Admins who sign in with a password also enter a code from an authenticator app.",
+      "details": [
+        "Other users can turn two-step sign-in on for themselves from the user menu."
+      ],
+      "fix": null,
+      "tip": null
+    },
+    {
+      "id": "accounts.agent_tokens",
+      "group": "accounts",
+      "title": "Agent tokens",
+      "state": "good",
+      "rank": 6,
+      "line": "No agent sends with a shared token, though one is still accepted.",
+      "details": [
+        "Signalith hasnΓÇÖt seen any agent send with it. New agents get their own token from Add data."
+      ],
+      "fix": null,
+      "tip": {
+        "label": "Make it stronger",
+        "steps": [
+          "Under Agent tokens on Add data, choose Stop accepting on the shared token, so a copy of it can never be used."
+        ],
+        "setting": "",
+        "locked_by": "",
+        "page": {
+          "id": "data",
+          "label": "Open Add data"
+        },
+        "action": "",
+        "docs": {
+          "file": "agent-tokens.md",
+          "anchor": "replace-a-shared-token",
+          "url": "https://github.com/jrsamsanchez/signalith/blob/main/docs/agent-tokens.md#replace-a-shared-token",
+          "label": "Replace a shared token"
+        },
+        "commands": {}
+      }
+    },
+    {
+      "id": "accounts.opensearch_role",
+      "group": "accounts",
+      "title": "SignalithΓÇÖs OpenSearch account",
+      "state": "good",
+      "rank": 14,
+      "line": "Signalith signs in to OpenSearch as signalith, an account without admin rights.",
+      "details": [],
+      "fix": null,
+      "tip": null
+    },
+    {
+      "id": "accounts.builtin_use",
+      "group": "accounts",
+      "title": "Everyday sign-in",
+      "state": "good",
+      "rank": 21,
+      "line": "Only the built-in admin signs in so far.",
+      "details": [],
+      "fix": null,
+      "tip": {
+        "label": "Make it stronger",
+        "steps": [
+          "Give yourself an admin account on the Users page, then turn the built-in admin off and keep it for emergencies. The audit log then shows who did what."
+        ],
+        "setting": "",
+        "locked_by": "",
+        "page": {
+          "id": "users",
+          "label": "Open Users"
+        },
+        "action": "",
+        "docs": null,
+        "commands": {}
+      }
+    },
+    {
+      "id": "accounts.sessions",
+      "group": "accounts",
+      "title": "Sign-in sessions",
+      "state": "good",
+      "rank": 23,
+      "line": "People are signed out after 1 hour without use, unless they choose Keep me signed in, and every sign-in ends after 1 day.",
+      "details": [],
+      "fix": null,
+      "tip": null
+    },
+    {
+      "id": "accounts.opensearch_crl",
+      "group": "accounts",
+      "title": "OpenSearchΓÇÖs revocation list",
+      "state": "good",
+      "rank": 27,
+      "line": "OpenSearch checks client certificates against a revocation list Signalith keeps, so a removed serverΓÇÖs certificate stops working at once.",
+      "details": [],
+      "fix": null,
+      "tip": null
+    },
+    {
+      "id": "host.files",
+      "group": "host",
+      "title": "File permissions",
+      "state": "risk",
+      "rank": 9,
+      "line": "Any account on this computer can change /etc/signalith/signalith.yaml.",
+      "details": [],
+      "fix": {
+        "label": "How to fix",
+        "steps": [
+          "Make them readable and writable only by SignalithΓÇÖs account.",
+          "docker volume ls shows the volumeΓÇÖs name."
+        ],
+        "setting": "",
+        "locked_by": "",
+        "page": null,
+        "action": "",
+        "docs": {
+          "file": "security.md",
+          "anchor": "file-permissions",
+          "url": "https://github.com/jrsamsanchez/signalith/blob/main/docs/security.md#file-permissions"
+        },
+        "commands": {}
+      },
+      "tip": null
+    },
+    {
+      "id": "host.account",
+      "group": "host",
+      "title": "Account Signalith runs as",
+      "state": "good",
+      "rank": 15,
+      "line": "Signalith runs as an unprivileged account (uid 65532) in its container.",
+      "details": [],
+      "fix": null,
+      "tip": null
+    },
+    {
+      "id": "host.service",
+      "group": "host",
+      "title": "Service protections",
+      "state": "good",
+      "rank": 20,
+      "line": "SignalithΓÇÖs container runs read-only, without extra privileges or capabilities.",
+      "details": [],
+      "fix": null,
+      "tip": null
+    }
+  ],
+  "always_on": [
+    "Passwords, API sign-ins and sessions are refused over plain HTTP, and the sign-in cookie is sent over HTTPS only.",
+    "Browsers that reach Signalith by name are told to use HTTPS only (HSTS).",
+    "Every page has a strict Content Security Policy and canΓÇÖt be shown inside another site.",
+    "Guessing passwords is slowed: after 10 wrong tries for one account from one address in 15 minutes, sign-in pauses for 15 minutes. The API is limited the same way.",
+    "Sign-ins end after 24 hours by default (30 days at most), even with Keep me signed in.",
+    "Passwords are stored only as bcrypt hashes.",
+    "Logs, pages and the API never show stored passwords or keys.",
+    "Agents set up from Add data check the serverΓÇÖs certificate before sending.",
+    "Sign-ins, sign-outs and every change to users and settings go to the audit log."
+  ],
+  "not_checked": [
+    "Firewalls: which computers can reach SignalithΓÇÖs ports.",
+    "Backups, and whether the master key is kept apart from them.",
+    "Updates for Signalith, OpenSearch and the operating system. Signalith doesnΓÇÖt contact the internet to check.",
+    "The computers agents run on.",
+    "Copies of events outside Signalith, such as exports, moved archives and OpenSearch snapshots."
+  ],
+  "ca": {
+    "mode": "auto",
+    "scope_setting": "standard",
+    "current": {
+      "scope": "standard",
+      "fingerprint": "33:78:05:FC:F1:A6:5A:D1:DC:01:2D:C0:95:71:93:C4:63:25:59:F3:CC:1A:41:C0:B2:27:0A:1C:4C:42:8F:A2",
+      "subject": "Signalith Local CA (signalith)",
+      "not_before": "2026-12-03T10:23:46Z",
+      "not_after": "2036-12-03T11:23:46Z",
+      "names": [
+        "signalith"
+      ]
+    },
+    "next": null,
+    "previous": null,
+    "would_cover": {
+      "standard": [
+        "localhost",
+        "127.0.0.1",
+        "::1",
+        "signalith",
+        "172.20.0.3"
+      ],
+      "strict": [
+        "localhost",
+        "127.0.0.1",
+        "::1",
+        "signalith",
+        "172.20.0.3"
+      ]
+    },
+    "container": true
+  }
+}

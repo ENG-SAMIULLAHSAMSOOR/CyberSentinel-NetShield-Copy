@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 156.53 28" role="img" aria-label="CyberSentinel">
+  <g transform="scale(0.43)">
+    <path d="M32 3 L57 13 V32 Q57 48 32 61 Q7 48 7 32 V13 Z"
+          fill="#10283d"
+          stroke="#22d3ee"
+          stroke-width="2.5"/>
+    <path d="M15 32 H23 L28 20 L35 44 L41 29 H49"
+          fill="none"
+          stroke="#22d3ee"
+          stroke-width="3"
+          stroke-linecap="round"
+          stroke-linejoin="round"/>
+  </g>
+  <text x="31" y="19"
+        font-family="Arial, sans-serif"
+        font-size="16"
+        font-weight="700"
+        fill="#0f172a">CyberSentinel</text>
+</svg>

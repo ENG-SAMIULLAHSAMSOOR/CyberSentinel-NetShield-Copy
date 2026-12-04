@@ -1,0 +1,7 @@
+"TestID","Timestamp","Event","Synthetic","BytesSent","Transport","Destination","IngestionVerified"
+"CS-TEST-20261203-224501","2026-12-03T14:45:06.933Z","Synthetic authentication failure","True","135","UDP","127.0.0.1:514","False"
+"CS-TEST-20261203-224501","2026-12-03T14:45:07.297Z","Synthetic suspicious process execution","True","141","UDP","127.0.0.1:514","False"
+"CS-TEST-20261203-224501","2026-12-03T14:45:07.624Z","Synthetic file integrity alert","True","133","UDP","127.0.0.1:514","False"
+"CS-TEST-20261203-224501","2026-12-03T14:45:07.938Z","Synthetic API authorization failure","True","138","UDP","127.0.0.1:514","False"
+"CS-TEST-20261203-224501","2026-12-03T14:45:08.254Z","Synthetic successful authentication","True","138","UDP","127.0.0.1:514","False"
+"CS-TEST-20261203-224501","2026-12-03T14:45:08.571Z","Synthetic application health event","True","137","UDP","127.0.0.1:514","False"

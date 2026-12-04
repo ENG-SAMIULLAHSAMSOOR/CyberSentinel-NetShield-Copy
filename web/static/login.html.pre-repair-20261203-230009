@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ECEEF4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#070A12" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light dark">
+<meta name="signalith-version" content="">
+<title>CyberSentinel | Security Operations Center</title>
+<script src="assets/loader.js" data-unversioned></script>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/css/app.css">
+<script src="assets/theme.js"></script>
+<script src="assets/passkey.js" defer></script>
+<script src="assets/login.js" defer></script>
+</head>
+<body>
+<svg class="sprite" width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true" focusable="false">
+<!-- Signalith logo. Icons: Lucide (https://lucide.dev), ISC License, see assets/licenses/Lucide-ISC.txt. One symbol per line, sorted. -->
+<symbol id="logo-lockup" viewBox="0 0 156.53 28">
+  <g transform="scale(0.43)">
+    <path d="M32 3 L57 13 V32 Q57 48 32 61 Q7 48 7 32 V13 Z"
+          fill="#10283d"
+          stroke="#22d3ee"
+          stroke-width="2.5"/>
+    <path d="M15 32 H23 L28 20 L35 44 L41 29 H49"
+          fill="none"
+          stroke="#22d3ee"
+          stroke-width="3"
+          stroke-linecap="round"
+          stroke-linejoin="round"/>
+  </g>
+  <text x="31" y="19"
+        font-family="Arial, sans-serif"
+        font-size="16"
+        font-weight="700"
+        fill="currentColor">CyberSentinel</text>
+</symbol>
+<symbol id="logo-mark" viewBox="6 2 20 28"><path fill="currentColor" d="M6 4.5A2.5 2.5 0 0 1 8.5 2H22A4 4 0 0 1 26 6V6H16A6 6 0 0 0 10 12A6 6 0 0 0 16 18A2 2 0 0 1 18 20A2 2 0 0 1 16 22H6Z"/><path style="fill:var(--brand-signal)" d="M26 27.5A2.5 2.5 0 0 1 23.5 30H10A4 4 0 0 1 6 26V26H16A6 6 0 0 0 22 20A6 6 0 0 0 16 14A2 2 0 0 1 14 12A2 2 0 0 1 16 10H26Z"/></symbol>
+<symbol id="i-arrow-big-up-dash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M14 16a1 1 0 0 0 1-1v-2a1 1 0 0 1 1-1h3.293a.707.707 0 0 0 .5-1.207l-6.939-6.939a1.207 1.207 0 0 0-1.708 0l-6.94 6.94a.707.707 0 0 0 .5 1.206H8a1 1 0 0 1 1 1v2a1 1 0 0 0 1 1z"/><path d="M9 20h6"/></symbol>
+<symbol id="i-arrow-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></symbol>
+<symbol id="i-arrow-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
+<symbol id="i-book-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v16"/><path d="M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z"/></symbol>
+<symbol id="i-building-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M10 12h4"/><path d="M10 8h4"/><path d="M14 21v-3a2 2 0 0 0-4 0v3"/><path d="M6 10H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-2"/><path d="M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></symbol>
+<symbol id="i-circle-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></symbol>
+<symbol id="i-circle-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+<symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></symbol>
+<symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></symbol>
+<symbol id="i-fingerprint" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/><path d="M2 12a10 10 0 0 1 18-6"/><path d="M2 16h.01"/><path d="M21.8 16c.2-2 .131-5.354 0-6"/><path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"/><path d="M8.65 22c.21-.66.45-1.32.57-2"/><path d="M9 6.8a6 6 0 0 1 9 5.2v2"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol>
+<symbol id="i-key-round" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></symbol>
+<symbol id="i-shield-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+<symbol id="i-smartphone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></symbol>
+<symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+</svg>
+<main class="auth" data-view="">
+  <section class="auth__hero" aria-label="About CyberSentinel">
+    <div class="auth__top"><span class="auth__lockup"><svg viewBox="0 0 156.53 28" width="134.2" height="24" role="img" aria-label="CyberSentinel"><use href="#logo-lockup"/></svg></span></div>
+<div class="stage" aria-hidden="true">
+      <svg class="stage__rings" viewBox="0 0 620 620" aria-hidden="true"><defs><radialGradient id="rf" cx="310" cy="310" r="310" gradientUnits="userSpaceOnUse"><stop offset=".2" stop-color="#9EA0FF" stop-opacity=".30"/><stop offset=".7" stop-color="#8E90FF" stop-opacity=".10"/><stop offset="1" stop-color="#8E90FF" stop-opacity="0"/></radialGradient><linearGradient id="sw" gradientUnits="userSpaceOnUse" x1="347.0" y1="0" x2="457.6" y2="0"><stop offset="0" stop-color="#3DD6F0" stop-opacity="0"/><stop offset="1" stop-color="#3DD6F0" stop-opacity=".7"/></linearGradient></defs><circle cx="310" cy="310" r="118" fill="none" stroke="url(#rf)"/><circle cx="310" cy="310" r="178" fill="none" stroke="url(#rf)"/><circle cx="310" cy="310" r="238" fill="none" stroke="url(#rf)"/><circle cx="310" cy="310" r="298" fill="none" stroke="url(#rf)"/><path d="M347.0 135.9A178 178 0 0 1 457.6 210.5" fill="none" stroke="url(#sw)" stroke-width="1.5" stroke-linecap="round"/><circle cx="457.6" cy="210.5" r="9" fill="#3DD6F0" fill-opacity=".12"/><circle cx="457.6" cy="210.5" r="3" fill="#3DD6F0"/></svg>
+      <div class="stage__mark"><svg viewBox="0 -2 32 36" aria-hidden="true">
+    <defs>
+      <linearGradient id="hm-cut" x1="16" y1="6" x2="16" y2="26" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#3DD6F0"/><stop offset=".55" stop-color="#8E90FF"/><stop offset="1" stop-color="#5457E6"/></linearGradient>
+      <linearGradient id="hm-ink" x1="0" y1="2" x2="0" y2="22" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#F4F5FA"/><stop offset="1" stop-color="#C9CDE0"/></linearGradient>
+      <linearGradient id="hm-sig" x1="0" y1="10" x2="0" y2="30" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#8E90FF"/><stop offset="1" stop-color="#5457E6"/></linearGradient>
+      <filter id="hm-glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.6"/></filter>
+      <filter id="hm-glow2" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="4"/></filter>
+    </defs>
+    <path d="M27 8H16A4 4 0 0 0 16 16A4 4 0 0 1 16 24H5" fill="none" stroke="url(#hm-cut)" stroke-width="5" stroke-linecap="round" filter="url(#hm-glow2)" opacity=".75"/>
+    <path d="M27 8H16A4 4 0 0 0 16 16A4 4 0 0 1 16 24H5" fill="none" stroke="url(#hm-cut)" stroke-width="4" filter="url(#hm-glow)"/>
+    <path fill="url(#hm-ink)" d="M6 4.5A2.5 2.5 0 0 1 8.5 2H22A4 4 0 0 1 26 6V6H16A6 6 0 0 0 10 12A6 6 0 0 0 16 18A2 2 0 0 1 18 20A2 2 0 0 1 16 22H6Z"/>
+    <path fill="url(#hm-sig)" d="M26 27.5A2.5 2.5 0 0 1 23.5 30H10A4 4 0 0 1 6 26V26H16A6 6 0 0 0 22 20A6 6 0 0 0 16 14A2 2 0 0 1 14 12A2 2 0 0 1 16 10H26Z"/>
+    <path d="M27 8H16A4 4 0 0 0 16 16A4 4 0 0 1 16 24H5" fill="none" stroke="url(#hm-cut)" stroke-width="1.1" opacity=".9"/>
+  </svg></div>
+      <div class="stage__beam"></div>
+      <div class="stage__floor"><i style="--h:25%"></i><i style="--h:29%"></i><i style="--h:23%"></i><i style="--h:29%"></i><i style="--h:36%"></i><i style="--h:40%"></i><i style="--h:32%"></i><i style="--h:52%"></i><i style="--h:47%"></i><i style="--h:44%"></i><i style="--h:42%"></i><i style="--h:53%"></i><i style="--h:50%"></i><i style="--h:37%"></i><i style="--h:45%"></i><i style="--h:38%"></i><i style="--h:45%"></i><i style="--h:32%"></i><i style="--h:38%"></i><i style="--h:34%"></i><i style="--h:24%"></i><i style="--h:18%"></i><i style="--h:35%"></i><i style="--h:38%"></i><i style="--h:23%"></i><i style="--h:33%"></i><i style="--h:47%"></i><i style="--h:33%"></i><i style="--h:40%"></i><i style="--h:45%"></i><i style="--h:49%"></i><i class="lit" style="--h:100%"></i><i style="--h:42%"></i><i style="--h:40%"></i><i style="--h:57%"></i><i style="--h:45%"></i><i style="--h:39%"></i><i style="--h:45%"></i><i style="--h:38%"></i><i style="--h:32%"></i><i style="--h:43%"></i><i style="--h:31%"></i><i style="--h:28%"></i><i style="--h:19%"></i><i style="--h:34%"></i><i style="--h:22%"></i><i style="--h:40%"></i><i style="--h:34%"></i><i style="--h:31%"></i><i style="--h:42%"></i><i style="--h:40%"></i><i style="--h:49%"></i><i style="--h:48%"></i><i style="--h:38%"></i><i style="--h:41%"></i><i style="--h:46%"></i><i style="--h:38%"></i><i style="--h:36%"></i><i style="--h:43%"></i><i style="--h:47%"></i><i style="--h:45%"></i><i style="--h:49%"></i><i style="--h:33%"></i></div>
+      <div class="stage__tether"></div>
+      <div class="stage__card">
+        <div class="row"><span class="sev" data-sev="critical">Critical</span><span class="status" data-status="new">New</span><span class="spacer"></span><span>just now</span></div>
+        <b>Shadow copies deleted on FS02</b>
+        <div class="chips"><span class="chip" data-kind="host"><span>FS02</span></span><span class="chip" data-kind="process"><span>vssadmin.exe</span></span><span class="chip" data-kind="user"><span>svc_backup</span></span></div>
+      </div>
+    </div>
+    <div class="auth__copy">
+      <h2 class="auth__title">Find the <em>signal</em> <br>in a monolith of logs.</h2>
+      <p class="auth__lede">Search every event, detect threats with ATT&amp;CK-mapped rules, and triage findings together, on your own servers.</p>
+    </div>
+    <div class="auth__legal"><span>Open source</span><span>Apache-2.0</span></div>
+  </section>
+
+  <section class="auth__panel">
+    <div class="auth__panel-top">
+      <button class="btn btn--ghost btn--icon theme-toggle" type="button" data-theme-toggle aria-label="Switch between light and dark theme" title="Switch theme"><svg class="icon when-light" aria-hidden="true"><use href="#i-moon"/></svg><svg class="icon when-dark" aria-hidden="true"><use href="#i-sun"/></svg></button>
+    </div>
+    <div class="auth__form-wrap">
+      <form class="auth__form" id="login-form" novalidate>
+        <div>
+          <h1>Sign in</h1>
+          <p class="sub">Welcome to CyberSentinel. Sign in to your security operations platform.</p>
+        </div>
+        <section class="auth__notice" id="notice" hidden aria-labelledby="notice-title">
+          <h2 class="auth__notice-title" id="notice-title">Notice</h2>
+          <div class="auth__notice-text" id="notice-text" tabindex="0"></div>
+          <label class="check auth__notice-agree" id="notice-agree" hidden><input type="checkbox" id="notice-agreed" name="agreed">I have read this notice and agree to it</label>
+        </section>
+        <div class="auth__demo" id="demo" hidden>
+          <div class="callout"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg><p>This is a public demo of Signalith with made-up sample data. Look around read-only, with no account.</p></div>
+          <button class="btn btn--primary btn--block auth__submit" type="button" id="demo-btn"><span id="demo-label">Explore the demo</span><svg class="icon" aria-hidden="true"><use href="#i-arrow-right"/></svg></button>
+          <button class="link-btn auth__help" type="button" id="demo-admin" aria-expanded="false">Sign in as the demoâ€™s admin</button>
+        </div>
+        <div class="alert" data-tone="danger" data-state="error" id="login-error" role="alert"><svg class="icon" aria-hidden="true"><use href="#i-circle-alert"/></svg><div><b id="login-error-title">That username and password donâ€™t match.</b><p id="login-error-text">After 10 failed attempts, sign-in pauses for 15 minutes.</p></div></div>
+        <div class="alert" data-tone="warning" data-state="locked" id="login-locked" role="alert" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg><div><b>Sign-in is paused.</b><p id="login-locked-text">Too many failed sign-ins from this address.</p></div></div>
+        <div class="alert" data-tone="success" data-state="signedout" id="login-signedout" role="status"><svg class="icon" aria-hidden="true"><use href="#i-circle-check"/></svg><div><b>Youâ€™re signed out.</b><p>Sign in again to continue.</p></div></div>
+        <div class="auth__sso" id="sso" hidden>
+          <div class="auth__sso-btns">
+            <a class="btn btn--secondary btn--block auth__sso-btn" id="sso-link" rel="nofollow" href="api/auth/oidc/start" hidden><svg class="icon" aria-hidden="true"><use href="#i-building-2"/></svg><span id="sso-label">Sign in with single sign-on</span></a>
+            <a class="btn btn--secondary btn--block auth__sso-btn" id="saml-link" rel="nofollow" href="api/auth/saml/start" hidden><svg class="icon" aria-hidden="true"><use href="#i-building-2"/></svg><span id="saml-label">Sign in with SAML single sign-on</span></a>
+          </div>
+          <div class="auth__or" role="separator"><span>or use a CyberSentinel account</span></div>
+        </div>
+        <div class="field">
+          <label class="label" for="username">Username</label>
+          <div class="input-wrap"><svg class="icon" aria-hidden="true"><use href="#i-user"/></svg><input class="input input--lg" id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>
+        </div>
+        <div class="field">
+          <div class="label-row"><label class="label" for="password">Password</label><button class="link-btn auth__forgot" type="button" id="forgot" aria-expanded="false" aria-controls="forgot-note">Forgot password?</button></div>
+          <div class="input-wrap"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg><input class="input input--lg" id="password" name="password" type="password" autocomplete="current-password" aria-describedby="caps-hint" required>
+            <div class="input-end"><button class="btn btn--ghost btn--icon btn--sm" type="button" id="reveal" aria-pressed="false" aria-label="Show password" title="Show password"><svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg></button></div></div>
+          <div class="hint caps" id="caps-hint" aria-live="polite"><svg class="icon" aria-hidden="true"><use href="#i-arrow-big-up-dash"/></svg>Caps Lock is on</div>
+          <div class="callout auth__note" id="forgot-note" hidden><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg><p>Ask a CyberSentinel administrator to reset it. If you sign in with your company account, reset it the way you usually do. If you are the built-in admin, run <code>signalith passwd</code> on the server.</p></div>
+        </div>
+        <label class="check auth__remember" id="remember-row"><input type="checkbox" id="remember" name="remember">Keep me signed in</label>
+        <button class="btn btn--primary btn--block auth__submit" type="submit" id="login-submit"><span id="login-submit-label">Sign in</span><svg class="icon" aria-hidden="true"><use href="#i-arrow-right"/></svg></button>
+        <div class="auth__passkey" id="passkey-signin" hidden>
+          <div class="auth__or" role="separator"><span>or</span></div>
+          <button class="btn btn--secondary btn--block" type="button" id="passkey-btn"><svg class="icon" aria-hidden="true"><use href="#i-fingerprint"/></svg><span id="passkey-label">Sign in with a passkey</span></button>
+        </div>
+        <p class="auth__help auth__ca" id="ca-help" hidden><a href="api/tls/ca.pem" download="signalith-ca.crt"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-download"/></svg>Download the server certificate</a><span>Trust it once to stop the browser warning. <a href="https://github.com/jrsamsanchez/signalith/blob/main/docs/https.md#trust-the-certificate" target="_blank" rel="noopener">How</a></span></p>
+        <p class="auth__help auth__ca" id="ca-next" hidden><a href="api/tls/ca.pem?which=next" download="signalith-ca-new.crt"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-download"/></svg>Download the new server certificate</a><span>A new server certificate is coming. Trust it too, and nothing changes for you when the server switches. <a href="https://github.com/jrsamsanchez/signalith/blob/main/docs/https.md#switching-to-a-new-certificate-authority" target="_blank" rel="noopener">How</a></span></p>
+        <p class="auth__help" id="join-wait" hidden></p>
+      </form>
+      <form class="auth__form" id="change-form" novalidate hidden>
+        <div>
+          <h1>Choose a new password</h1>
+          <p class="sub" id="change-sub">You signed in with a temporary password. Choose your own to continue.</p>
+        </div>
+        <div class="alert" data-tone="danger" id="change-error" role="alert" hidden><svg class="icon" aria-hidden="true"><use href="#i-circle-alert"/></svg><div><b id="change-error-title"></b><p id="change-error-text"></p></div></div>
+        <div class="field" id="change-current-field" hidden>
+          <label class="label" for="change-current" id="change-current-label">Temporary password</label>
+          <div class="input-wrap"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg><input class="input input--lg" id="change-current" type="password" autocomplete="current-password"></div>
+        </div>
+        <div class="field">
+          <label class="label" for="change-new">New password</label>
+          <div class="input-wrap"><svg class="icon" aria-hidden="true"><use href="#i-key-round"/></svg><input class="input input--lg" id="change-new" type="password" autocomplete="new-password" aria-describedby="change-new-hint"></div>
+          <div class="hint" id="change-new-hint">At least 15 characters, not a common or easily guessed password.</div>
+        </div>
+        <div class="field">
+          <label class="label" for="change-again">New password again</label>
+          <div class="input-wrap"><svg class="icon" aria-hidden="true"><use href="#i-key-round"/></svg><input class="input input--lg" id="change-again" type="password" autocomplete="new-password"></div>
+        </div>
+        <button class="btn btn--primary btn--block auth__submit" type="submit" id="change-submit"><span id="change-submit-label">Save and continue</span><svg class="icon" aria-hidden="true"><use href="#i-arrow-right"/></svg></button>
+        <p class="auth__help">Not you? <button class="link-btn" type="button" id="change-signout">Sign out</button></p>
+      </form>
+      <form class="auth__form" id="code-form" novalidate hidden>
+        <div>
+          <span class="mfa-mark" aria-hidden="true"><svg class="icon" aria-hidden="true"><use id="code-mark" href="#i-smartphone"/></svg></span>
+          <h1>Two-step sign-in</h1>
+          <p class="sub" id="code-sub">Enter the 6-digit code from your authenticator app.</p>
+        </div>
+        <div class="alert" data-tone="danger" id="code-error" role="alert" hidden><svg class="icon" aria-hidden="true"><use href="#i-circle-alert"/></svg><div><b id="code-error-title"></b><p id="code-error-text"></p></div></div>
+        <div class="mfa-passkey" id="code-passkey" hidden>
+          <button class="btn btn--primary btn--block auth__submit" type="button" id="code-passkey-btn"><svg class="icon" aria-hidden="true"><use href="#i-fingerprint"/></svg><span id="code-passkey-label">Use your passkey</span></button>
+          <div class="auth__or" role="separator" id="code-or"><span>or enter a code</span></div>
+        </div>
+        <div class="mfa-entry" id="code-entry">
+          <div class="field">
+            <label class="label" for="code" id="code-label">Code</label>
+            <input class="input input--lg mfa-code" id="code" name="code" autocomplete="one-time-code" inputmode="numeric" autocapitalize="none" spellcheck="false" maxlength="6" placeholder="123456" aria-describedby="code-hint">
+            <div class="hint" id="code-hint">The code changes every 30 seconds.</div>
+          </div>
+          <button class="btn btn--primary btn--block auth__submit" type="submit" id="code-submit"><span id="code-submit-label">Verify</span><svg class="icon" aria-hidden="true"><use href="#i-arrow-right"/></svg></button>
+        </div>
+        <div class="mfa-alt">
+          <button class="link-btn" type="button" id="code-recovery">Use a recovery code instead</button>
+          <button class="link-btn" type="button" id="code-lost" aria-expanded="false" aria-controls="code-lost-note">Lost your phone?</button>
+        </div>
+        <div class="callout auth__note" id="code-lost-note" hidden><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg><p id="code-lost-text">Sign in with one of the recovery codes you saved when you set up two-step sign-in. Each works once. No codes left? Ask a CyberSentinel administrator to reset two-step sign-in for your account.</p></div>
+        <p class="auth__help"><button class="link-btn" type="button" id="code-back"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-arrow-left"/></svg>Sign in as someone else</button></p>
+      </form>
+      <form class="auth__form" id="mfa-form" novalidate hidden>
+        <div>
+          <span class="mfa-mark" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-shield-check"/></svg></span>
+          <h1>Set up two-step sign-in</h1>
+          <p class="sub" id="mfa-sub">Your CyberSentinel administrator asks for a code from an authenticator app each time you sign in.</p>
+        </div>
+        <div class="alert" data-tone="danger" id="mfa-error" role="alert" hidden><svg class="icon" aria-hidden="true"><use href="#i-circle-alert"/></svg><div><b id="mfa-error-title"></b><p id="mfa-error-text"></p></div></div>
+        <ol class="mfa-steps">
+          <li><p class="mfa-steps__lead"><b>Scan the QR code</b> with an authenticator app, such as Microsoft Authenticator, Google Authenticator or 1Password.</p>
+            <div class="mfa-qr"><img id="mfa-qr" alt="QR code for your authenticator app" width="176" height="176" hidden><span class="mfa-qr__wait" id="mfa-qr-wait">Making a QR codeâ€¦</span></div>
+            <details class="mfa-manual"><summary>Canâ€™t scan it? Type this key instead</summary>
+              <div class="mfa-key"><code id="mfa-key"></code><button class="btn btn--ghost btn--icon btn--sm" type="button" id="mfa-key-copy" aria-label="Copy the key" title="Copy the key"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg></button></div>
+              <p class="hint">Choose a time-based key. The app shows Signalith with your username.</p>
+            </details>
+          </li>
+          <li><p class="mfa-steps__lead"><b>Enter the 6-digit code</b> the app shows.</p>
+            <input class="input input--lg mfa-code" id="mfa-code" autocomplete="one-time-code" inputmode="numeric" maxlength="6" placeholder="123456" aria-label="Code from the app">
+          </li>
+        </ol>
+        <button class="btn btn--primary btn--block auth__submit" type="submit" id="mfa-submit"><span id="mfa-submit-label">Turn on two-step sign-in</span><svg class="icon" aria-hidden="true"><use href="#i-arrow-right"/></svg></button>
+        <div class="auth__passkey" id="mfa-passkey" hidden>
+          <div class="auth__or" role="separator"><span>or</span></div>
+          <button class="btn btn--secondary btn--block" type="button" id="mfa-passkey-btn"><svg class="icon" aria-hidden="true"><use href="#i-fingerprint"/></svg><span id="mfa-passkey-label">Use a passkey instead</span></button>
+          <p class="hint">Your fingerprint, face or device PIN, instead of an app.</p>
+        </div>
+        <p class="auth__help">Not you? <button class="link-btn" type="button" id="mfa-signout">Sign out</button></p>
+      </form>
+      <form class="auth__form" id="codes-form" novalidate hidden>
+        <div>
+          <span class="mfa-mark" data-tone="success" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></span>
+          <h1>Save your recovery codes</h1>
+          <p class="sub">Two-step sign-in is on. If you lose your phone or passkey, each of these codes signs you in once. Keep them somewhere safe, such as a password manager.</p>
+        </div>
+        <ul class="mfa-codes" id="codes-list" aria-label="Recovery codes"></ul>
+        <div class="mfa-codes__actions">
+          <button class="btn btn--secondary" type="button" id="codes-copy"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button>
+          <button class="btn btn--secondary" type="button" id="codes-download"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Download</span></button>
+        </div>
+        <label class="check"><input type="checkbox" id="codes-saved">I saved my recovery codes</label>
+        <button class="btn btn--primary btn--block auth__submit" type="submit" id="codes-submit" disabled><span>Continue to CyberSentinel</span><svg class="icon" aria-hidden="true"><use href="#i-arrow-right"/></svg></button>
+      </form>
+    </div>
+    <div class="auth__foot"><span>Â© 2026 The Signalith authors</span><a class="row" href="https://github.com/jrsamsanchez/signalith#readme" target="_blank" rel="noopener"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-book-open"/></svg>Documentation</a></div>
+  </section>
+</main>
+</body>
+</html>

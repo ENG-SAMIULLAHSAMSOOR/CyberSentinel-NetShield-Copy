@@ -1,0 +1,33 @@
+# S3: what servers that share an OpenSearch cost it while nothing
+# happens, and that made-up session cookies cost it nothing more.
+name: s3-idle
+description: Idle coordination cost, then a flood of random session cookies.
+targets: [https://localhost:8441, https://localhost:8442]
+ca_files: [loadtest/compose/out/siem-a-ca.pem, loadtest/compose/out/siem-b-ca.pem]
+credentials:
+  admin_file: loadtest/compose/out/admin.txt
+opensearch:
+  url: https://localhost:9200
+  ca: loadtest/compose/out/opensearch-ca.pem
+  cert: loadtest/compose/out/opensearch-client.pem
+  key: loadtest/compose/out/opensearch-client-key.pem
+phases:
+  # Long enough for the work a server does once after it starts (the
+  # month's compliance record, 2 minutes in) to fall before the idle
+  # phase, which measures what servers cost while they wait.
+  - {name: settle, for: 2m30s}
+  - {name: idle, for: 2m}
+  - {name: cookies, for: 1m, cookie_flood: {rate: 200}}
+criteria:
+  # OpenSearch operations (documents written, searches, gets) per second,
+  # divided by the servers. The design aims at under 2 requests a second
+  # per idle server; one request can be several operations (a heartbeat
+  # read is a get per server), so the limit here is looser. An idle pair
+  # measures about 3.
+  - {name: os_ops_per_server_per_second, phase: idle, max: 5}
+  # The flood's operations, less the idle phase's, per cookie. Servers'
+  # own periodic work is not the same in both phases: it moves this by
+  # about 0.01 (1 to 2 operations a second at 200 cookies a second). A
+  # cookie looked up in OpenSearch would cost 1 or more.
+  - {name: os_ops_per_random_cookie, phase: cookies, baseline: idle, max: 0.05}
+  - {name: leaders_at_once, max: 1}

@@ -1,0 +1,18 @@
+/dist/
+/signalith
+/signalith.exe
+*.yaml.local
+/cmd/zz-devdemo/
+/deploy/docker/master.key
+/deploy/ci/greenbone/keys/
+
+# Windows resources, made at build time by go-winres (packages.yml)
+cmd/signalith/rsrc_*.syso
+/cybersentinel/data/
+/cybersentinel/research_evidence/normalized-windows-events*.json
+/cybersentinel/research_evidence/network-baseline.csv
+/cybersentinel/research_evidence/live-health.json
+/backups/
+*.db-wal
+*.db-shm
+__pycache__/

@@ -1,0 +1,806 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Jobs only read the code; none may push, comment or change settings.
+permissions:
+  contents: read
+
+# A new push to a pull request cancels the runs of its older pushes. A run
+# on main always runs to the end; while it runs, only the newest push to
+# main waits behind it, so a result and its alert come within one run's
+# time even when merges land faster than the runners test them.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Which of the slower jobs that aren't required checks a pull request
+  # needs, from the files it changes. On main they all run.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      fuzz: ${{ steps.c.outputs.fuzz }}
+      packages: ${{ steps.c.outputs.packages }}
+      lab: ${{ steps.c.outputs.lab }}
+      sensor: ${{ steps.c.outputs.sensor }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: c
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: .github/scripts/ci-changes.sh "$BASE" | tee -a "$GITHUB_OUTPUT"
+
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      # cmd/signalith's server tests take close to go test's default 10
+      # minutes on Windows runners, as the race job's do.
+      - run: go test -timeout 20m ./...
+      - run: go build -o dist/ ./cmd/signalith
+      # install.ps1 needs an elevated Windows with OpenSearch to run, so CI
+      # checks the parts it can, with Windows PowerShell and PowerShell 7.
+      - name: Check install.ps1 (Windows PowerShell)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: .github/scripts/check-install-ps1.ps1
+      - name: Check install.ps1 (PowerShell 7)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: .github/scripts/check-install-ps1.ps1
+
+  # The Signalith Agent on Windows on ARM: its packages' tests on an ARM
+  # Windows runner, so what only breaks on windows/arm64 shows here.
+  agent-windows-arm:
+    runs-on: windows-11-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - run: go vet ./cmd/signalith-agent/ ./internal/agentd/ ./internal/agentproto/
+      - run: go test -timeout 20m ./cmd/signalith-agent/ ./internal/agentd/ ./internal/agentproto/ ./deploy/
+
+  race:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      # The same tests with the data race detector on. It needs cgo, which
+      # the Linux runner has. It is slow: internal/api alone takes about 6
+      # minutes on a fast machine and close to 20 on the runner, so the 10
+      # minute default limit is raised.
+      - run: go test -race -timeout 30m ./...
+
+  vulncheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      # Fails when a known vulnerability is reachable from Signalith's code,
+      # in a dependency or in the Go standard library it was built with.
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
+
+  integration:
+    runs-on: ubuntu-latest
+    env:
+      # The Docker quick start as users run it, built from this code
+      # (docker-compose.build.yml), plus an override that also
+      # publishes OpenSearch on this machine for the Go tests, and one that
+      # turns off OpenSearch's own loading of its security settings on first
+      # start, as when that fails on a slow computer: then the
+      # opensearch-security step has to load them. Cold storage is on
+      # (docker-compose.cold.yml), for its end-to-end test.
+      COMPOSE: docker compose -f deploy/docker/docker-compose.yml -f deploy/docker/docker-compose.build.yml -f deploy/docker/docker-compose.cold.yml -f ${{ github.workspace }}/ci-opensearch-port.yml -f ${{ github.workspace }}/ci-no-default-init.yml
+      SIGNALITH_COLD_DIR: ${{ github.workspace }}/ci-cold
+      SIGNALITH_COLD_CACHE: 1gb
+    steps:
+      # The runner's disk comes nearly full of tools these jobs never use;
+      # past 90% OpenSearch refuses to create indices, and the tests fail.
+      - name: Free disk space for OpenSearch
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: Start OpenSearch without its security settings loaded
+        run: |
+          cat > ci-opensearch-port.yml <<'EOF'
+          services:
+            opensearch:
+              ports:
+                - "127.0.0.1:9200:9200"
+          EOF
+          cat > ci-no-default-init.yml <<'EOF'
+          services:
+            opensearch:
+              environment:
+                - plugins.security.allow_default_init_securityindex=false
+          EOF
+          # OpenSearch's user (uid 1000) writes cold storage.
+          mkdir -p "$SIGNALITH_COLD_DIR"
+          sudo chown 1000:1000 "$SIGNALITH_COLD_DIR"
+          $COMPOSE up -d --build opensearch
+          # Signalith's OpenSearch certificate, from the setup step's volume.
+          certs="$RUNNER_TEMP/stuck"
+          mkdir -p "$certs"
+          $COMPOSE cp setup:/signalith-secrets/. "$certs/"
+          # Once OpenSearch answers, it refuses Signalith with 503 "OpenSearch
+          # Security not initialized.", as on the slow computer.
+          for i in $(seq 1 60); do
+            code=$(curl -s -o "$certs/answer.txt" -w '%{http_code}' --cacert "$certs/opensearch-ca.pem" \
+              --cert "$certs/opensearch-client.pem" --key "$certs/opensearch-client-key.pem" https://localhost:9200/_cluster/health) && break
+            sleep 3
+          done
+          cat "$certs/answer.txt"; echo
+          test "$code" = 503
+          grep -q 'Security not initialized' "$certs/answer.txt"
+      - name: Start the Docker quick start
+        run: |
+          $COMPOSE up -d --build
+          # The step that loads OpenSearch's security settings loaded them,
+          # and Signalith started after it.
+          certs="$RUNNER_TEMP/stuck"
+          $COMPOSE logs --no-color --no-log-prefix opensearch-security > "$certs/step.log"
+          cat "$certs/step.log"
+          test "$(docker inspect -f '{{.State.ExitCode}}' "$($COMPOSE ps -aq opensearch-security)")" = 0
+          grep -q "^Done: OpenSearch's security settings are loaded." "$certs/step.log"
+          # Signalith's certificate now gets its role.
+          curl -sf -o "$certs/authinfo.json" --cacert "$certs/opensearch-ca.pem" --cert "$certs/opensearch-client.pem" \
+            --key "$certs/opensearch-client-key.pem" https://localhost:9200/_plugins/_security/authinfo
+          jq -e '.roles | index("signalith_server")' "$certs/authinfo.json"
+          # Another `up` runs the step again, which finds nothing to do.
+          $COMPOSE up -d
+          $COMPOSE logs --no-color --no-log-prefix opensearch-security > "$certs/step.log"
+          tail -n 1 "$certs/step.log"
+          tail -n 1 "$certs/step.log" | grep -q '^Nothing to do'
+      - name: Sign in to Signalith with the generated password
+        run: |
+          secrets="$RUNNER_TEMP/signalith-secrets"
+          mkdir -p "$secrets"
+          $COMPOSE cp signalith:/run/signalith-secrets/. "$secrets/"
+          # Signalith makes its HTTPS certificate when it starts; wait for
+          # it, then check every request against it.
+          for i in $(seq 1 30); do
+            $COMPOSE cp signalith:/var/lib/signalith/tls/ca.pem "$RUNNER_TEMP/signalith-ca.pem" 2>/dev/null &&
+              curl -sf -o /dev/null --cacert "$RUNNER_TEMP/signalith-ca.pem" https://localhost:9000/api/tls/ca.pem && break
+            sleep 2
+          done
+          password=$($COMPOSE exec -T signalith signalith initial-password)
+          curl -sf -c "$RUNNER_TEMP/cookies" --cacert "$RUNNER_TEMP/signalith-ca.pem" \
+            -H 'Content-Type: application/json' \
+            -d "$(jq -n --arg p "$password" '{username: "signalithadmin", password: $p}')" \
+            https://localhost:9000/api/login > /dev/null
+          # The first password Signalith made allows only choosing a new
+          # one, as an admin does on the sign-in page.
+          code=$(curl -s -o "$RUNNER_TEMP/refused.json" -w '%{http_code}' -b "$RUNNER_TEMP/cookies" --cacert "$RUNNER_TEMP/signalith-ca.pem" \
+            https://localhost:9000/api/health)
+          test "$code" = 403
+          jq -e '.code == "password_change_required"' "$RUNNER_TEMP/refused.json"
+          newpw=$(openssl rand -hex 16)
+          curl -sf -b "$RUNNER_TEMP/cookies" -c "$RUNNER_TEMP/cookies" --cacert "$RUNNER_TEMP/signalith-ca.pem" \
+            -H 'Content-Type: application/json' \
+            -d "$(jq -n --arg c "$password" --arg n "$newpw" '{current_password: $c, new_password: $n}')" \
+            https://localhost:9000/api/me/password | jq -e '.must_change_password == false'
+          # Admins must use two-step sign-in, and are asked to set it up
+          # next: nothing else answers until then.
+          code=$(curl -s -o "$RUNNER_TEMP/refused.json" -w '%{http_code}' -b "$RUNNER_TEMP/cookies" --cacert "$RUNNER_TEMP/signalith-ca.pem" \
+            https://localhost:9000/api/health)
+          test "$code" = 403
+          cat "$RUNNER_TEMP/refused.json"; echo
+          PASSWORD="$newpw" SIGNALITH=https://localhost:9000 SIGNALITH_CA="$RUNNER_TEMP/signalith-ca.pem" COOKIES="$RUNNER_TEMP/cookies" \
+            sh .github/scripts/ci-two-step.sh
+          # It is no longer shown once changed.
+          if $COMPOSE exec -T signalith signalith initial-password; then echo "initial-password still shows the first password"; exit 1; fi
+          # OpenSearch loads its security settings a moment after it starts
+          # answering, so the health may say "not initialized" at first.
+          for i in $(seq 1 60); do
+            health=$(curl -sf -b "$RUNNER_TEMP/cookies" --cacert "$RUNNER_TEMP/signalith-ca.pem" https://localhost:9000/api/health) &&
+              echo "$health" | jq -e '.opensearch.status == "green" or .opensearch.status == "yellow"' > /dev/null && break
+            sleep 2
+          done
+          echo "$health" | jq -e '.opensearch.status == "green" or .opensearch.status == "yellow"'
+          # The public example password from earlier versions is refused.
+          code=$(curl -s -o /dev/null -w '%{http_code}' --cacert "$RUNNER_TEMP/signalith-ca.pem" \
+            -H 'Content-Type: application/json' -d '{"username":"signalithadmin","password":"change-me-please"}' \
+            https://localhost:9000/api/login)
+          test "$code" = 401
+      - name: Check Nmap runs in the image for vulnerability scans
+        run: |
+          # The Vulnerabilities page scans with the image's Nmap, as the
+          # unprivileged user, read-only and with no capabilities.
+          $COMPOSE exec -T signalith nmap --version | head -n 1
+          curl -sf -b "$RUNNER_TEMP/cookies" --cacert "$RUNNER_TEMP/signalith-ca.pem" \
+            "https://localhost:9000/api/vulns/setup?fresh=1" > "$RUNNER_TEMP/vulns-setup.json"
+          jq -c '.report.checks[] | {id, state, detail}' "$RUNNER_TEMP/vulns-setup.json"
+          jq -e '[.report.checks[] | select(.id == "nmap" or .id == "nmap_runs") | .state] == ["ok", "ok"]' "$RUNNER_TEMP/vulns-setup.json"
+      - name: Check a new install refuses the old example ingest token
+        run: |
+          # Older quick starts gave every agent change-this-ingest-token,
+          # which anyone can look up. Only an upgraded install accepts it;
+          # this one started new, so it is a wrong token, over plain HTTP too.
+          $COMPOSE cp signalith:/var/lib/signalith/docker-upgrade.json "$RUNNER_TEMP/docker-upgrade.json"
+          jq -e '.upgraded == false' "$RUNNER_TEMP/docker-upgrade.json"
+          for url in http://localhost:7779/api/ingest https://localhost:7779/api/ingest; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --cacert "$RUNNER_TEMP/signalith-ca.pem" \
+              -H 'Authorization: Bearer change-this-ingest-token' -d '[{"log":"forged"}]' "$url")
+            test "$code" = 401
+          done
+          # The install's own token works over HTTPS, on the agent port.
+          code=$(curl -s -o /dev/null -w '%{http_code}' --cacert "$RUNNER_TEMP/signalith-ca.pem" \
+            -H "Authorization: Bearer $(cat "$RUNNER_TEMP/signalith-secrets/ingest-token")" -d '[{"log":"hello"}]' https://localhost:7779/api/ingest)
+          test "$code" = 200
+          # The web port takes no agents on a new install: 503, which agents retry.
+          code=$(curl -s -o /dev/null -w '%{http_code}' --cacert "$RUNNER_TEMP/signalith-ca.pem" \
+            -H "Authorization: Bearer $(cat "$RUNNER_TEMP/signalith-secrets/ingest-token")" -d '[{"log":"hello"}]' https://localhost:9000/api/ingest)
+          test "$code" = 503
+      - name: Check OpenSearch refuses anyone without Signalith's certificate
+        run: |
+          ca="$RUNNER_TEMP/signalith-secrets/opensearch-ca.pem"
+          test "$(curl -s -o /dev/null -w '%{http_code}' --cacert "$ca" https://localhost:9200/)" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' --cacert "$ca" -u admin:admin https://localhost:9200/)" = 401
+          if curl -s -o /dev/null http://localhost:9200/; then echo "OpenSearch answers plain HTTP"; exit 1; fi
+      - name: Encrypt a pasted API key the way docs/encryption.md shows
+        working-directory: deploy/docker
+        env:
+          # The image built from this code, as in the steps above.
+          COMPOSE_FILE: docker-compose.yml:docker-compose.build.yml
+        run: |
+          printf 'assistant:\n  provider: anthropic\n  api_key: sk-ant-ci-pasted-0123456789\n' >> signalith.yaml
+          owner=$(stat -c %u:%a signalith.yaml)
+          docker compose run --rm --no-deps --user 0 --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER -v "${PWD}:/work" signalith secrets encrypt -c /work/signalith.yaml
+          docker compose restart signalith
+          grep -q 'api_key: enc:v1:' signalith.yaml
+          if grep -q 'sk-ant-ci-pasted' signalith.yaml; then echo "the key is still in plain text"; exit 1; fi
+          test "$(stat -c %u:%a signalith.yaml)" = "$owner"
+          # The server's own account reads the master key the command made.
+          docker compose exec -T signalith signalith secrets status | tee "$RUNNER_TEMP/secrets-status.txt"
+          grep -q 'assistant.api_key *encrypted' "$RUNNER_TEMP/secrets-status.txt"
+          grep -q ' 0 plain text' "$RUNNER_TEMP/secrets-status.txt"
+          for i in $(seq 1 30); do
+            curl -sf -o /dev/null --cacert "$RUNNER_TEMP/signalith-ca.pem" https://localhost:9000/api/tls/ca.pem && break
+            sleep 2
+          done
+          curl -sf -o /dev/null --cacert "$RUNNER_TEMP/signalith-ca.pem" https://localhost:9000/api/tls/ca.pem
+      - name: End-to-end tests against the secured OpenSearch
+        env:
+          SIGNALITH_TEST_OPENSEARCH: https://localhost:9200
+          SIGNALITH_TEST_OPENSEARCH_CA: ${{ runner.temp }}/signalith-secrets/opensearch-ca.pem
+          SIGNALITH_TEST_OPENSEARCH_CERT: ${{ runner.temp }}/signalith-secrets/opensearch-client.pem
+          SIGNALITH_TEST_OPENSEARCH_KEY: ${{ runner.temp }}/signalith-secrets/opensearch-client-key.pem
+        run: |
+          # The tests use indices of their own; stop the server so it does
+          # not work on them at the same time. The cluster tests run in the
+          # cluster job. Signalith stops in seconds: a stop that runs into
+          # Docker's 90-second limit means shutdown waits on something.
+          start=$(date +%s)
+          $COMPOSE stop signalith
+          took=$(( $(date +%s) - start ))
+          echo "Signalith stopped in ${took}s"
+          if [ "$took" -gt 30 ]; then $COMPOSE logs --no-color --tail 50 signalith; exit 1; fi
+          go test -tags integration -count=1 -v -timeout 20m -skip '^TestCluster' ./internal/integration/
+      # These register snapshot repositories or take snapshots, which only
+      # OpenSearch's admin certificate may do, so they run here with it, and
+      # must run: a skip fails the job.
+      - name: Cold storage and scheduled snapshots end-to-end tests
+        env:
+          SIGNALITH_TEST_OPENSEARCH: https://localhost:9200
+          SIGNALITH_TEST_OPENSEARCH_CA: ${{ runner.temp }}/os-admin/root-ca.pem
+          SIGNALITH_TEST_OPENSEARCH_CERT: ${{ runner.temp }}/os-admin/admin.pem
+          SIGNALITH_TEST_OPENSEARCH_KEY: ${{ runner.temp }}/os-admin/admin-key.pem
+          SIGNALITH_TEST_COLD_PATH: /usr/share/opensearch/cold
+          SIGNALITH_TEST_SNAPSHOT_REPO: ci-snapshots
+          SIGNALITH_TEST_MAIN_CERT: ${{ runner.temp }}/signalith-secrets/opensearch-client.pem
+          SIGNALITH_TEST_MAIN_KEY: ${{ runner.temp }}/signalith-secrets/opensearch-client-key.pem
+        run: |
+          admin="$RUNNER_TEMP/os-admin"
+          mkdir -p "$admin"
+          for f in root-ca.pem admin.pem admin-key.pem; do
+            $COMPOSE cp "opensearch:/usr/share/opensearch/config/certs/$f" "$admin/"
+          done
+          curl -fsS --cacert "$SIGNALITH_TEST_OPENSEARCH_CA" --cert "$admin/admin.pem" --key "$admin/admin-key.pem" \
+            -X PUT -H 'Content-Type: application/json' -d '{"type":"fs","settings":{"location":"/usr/share/opensearch/cold/ci-snapshots"}}' \
+            "$SIGNALITH_TEST_OPENSEARCH/_snapshot/$SIGNALITH_TEST_SNAPSHOT_REPO"; echo
+          set -o pipefail
+          go test -tags integration -count=1 -v -timeout 10m -run '^(TestRetentionColdStorage|TestScheduledSnapshots|TestMainLoginCannotRestoreAuditIndices)$' ./internal/integration/ | tee "$RUNNER_TEMP/must-run.txt"
+          for t in TestRetentionColdStorage TestScheduledSnapshots TestMainLoginCannotRestoreAuditIndices; do
+            grep -q -- "--- PASS: $t " "$RUNNER_TEMP/must-run.txt" || { echo "::error::$t did not run and pass"; exit 1; }
+          done
+      # Only each container's last lines, so the test output above is not
+      # buried under them.
+      - name: Container logs
+        if: failure()
+        run: $COMPOSE logs --no-color --tail 300
+
+  cluster:
+    runs-on: ubuntu-latest
+    env:
+      # The secured OpenSearch of the Docker quick start, published on this
+      # machine for the tests: servers that share one OpenSearch need its
+      # security on.
+      COMPOSE: docker compose -f deploy/docker/docker-compose.yml -f deploy/docker/docker-compose.build.yml -f ${{ github.workspace }}/ci-opensearch-port.yml
+    steps:
+      # The runner's disk comes nearly full of tools these jobs never use;
+      # past 90% OpenSearch refuses to create indices, and the tests fail.
+      - name: Free disk space for OpenSearch
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: Start the Docker quick start's OpenSearch
+        run: |
+          cat > ci-opensearch-port.yml <<'EOF'
+          services:
+            opensearch:
+              ports:
+                - "127.0.0.1:9200:9200"
+          EOF
+          $COMPOSE up -d --build
+          # Signalith's OpenSearch certificate, which the test servers use;
+          # the quick start's own server is not needed.
+          secrets="$RUNNER_TEMP/signalith-secrets"
+          mkdir -p "$secrets"
+          $COMPOSE cp signalith:/run/signalith-secrets/. "$secrets/"
+          $COMPOSE stop signalith
+      # Two `signalith serve` processes per test share the OpenSearch, each
+      # with its own state folder and the test's own index prefix, and HTTPS
+      # on: one runs the background jobs, another takes over after kill -9
+      # or SIGSTOP, and none takes over while its files differ. The tests
+      # build the binary themselves, with the clustertest tag.
+      - name: Several servers sharing one OpenSearch
+        env:
+          SIGNALITH_TEST_OPENSEARCH: https://localhost:9200
+          SIGNALITH_TEST_OPENSEARCH_CA: ${{ runner.temp }}/signalith-secrets/opensearch-ca.pem
+          SIGNALITH_TEST_OPENSEARCH_CERT: ${{ runner.temp }}/signalith-secrets/opensearch-client.pem
+          SIGNALITH_TEST_OPENSEARCH_KEY: ${{ runner.temp }}/signalith-secrets/opensearch-client-key.pem
+        run: go test -tags integration -count=1 -v -run '^TestCluster' -timeout 20m ./internal/integration/
+      # Only each container's last lines, so the test output above is not
+      # buried under them.
+      - name: Container logs
+        if: failure()
+        run: $COMPOSE logs --no-color --tail 300
+
+  # The same security settings (roles.yml, roles_mapping.yml and the audit
+  # retention policy) on OpenSearch 2.17, the oldest version Signalith
+  # supports: OpenSearch itself checks that Signalith's own login cannot
+  # write, delete or change the audit records or their indices, and that
+  # the audit login can only add them.
+  roles-opensearch-2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      # Cold storage is on, so Signalith's login may restore snapshots,
+      # for the restore test.
+      COMPOSE: docker compose -f deploy/docker/docker-compose.yml -f deploy/docker/docker-compose.build.yml -f deploy/docker/docker-compose.cold.yml -f ${{ github.workspace }}/ci-opensearch-port.yml -f ${{ github.workspace }}/ci-opensearch-2.yml
+      SIGNALITH_COLD_DIR: ${{ github.workspace }}/ci-cold
+      SIGNALITH_COLD_CACHE: 1gb
+    steps:
+      - name: Free disk space for OpenSearch
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: Start the Docker quick start's OpenSearch on 2.17
+        run: |
+          cat > ci-opensearch-port.yml <<'EOF'
+          services:
+            opensearch:
+              ports:
+                - "127.0.0.1:9200:9200"
+          EOF
+          cat > ci-opensearch-2.yml <<'EOF'
+          services:
+            opensearch:
+              image: opensearchproject/opensearch:2.17.1@sha256:1193b7c29c5d63028523728243cc4da047ac49f697a8f8105e5aeee2f89bcc4c
+            opensearch-security:
+              image: opensearchproject/opensearch:2.17.1@sha256:1193b7c29c5d63028523728243cc4da047ac49f697a8f8105e5aeee2f89bcc4c
+          EOF
+          # OpenSearch's user (uid 1000) writes cold storage.
+          mkdir -p "$SIGNALITH_COLD_DIR"
+          sudo chown 1000:1000 "$SIGNALITH_COLD_DIR"
+          $COMPOSE up -d --build
+          secrets="$RUNNER_TEMP/signalith-secrets"
+          mkdir -p "$secrets"
+          $COMPOSE cp signalith:/run/signalith-secrets/. "$secrets/"
+          $COMPOSE stop signalith
+          $COMPOSE exec -T opensearch curl -s --cacert config/certs/root-ca.pem --cert config/certs/admin.pem --key config/certs/admin-key.pem https://localhost:9200/ | grep -q '"number" : "2\.17\.'
+      - name: Audit records append-only on OpenSearch 2.17
+        env:
+          SIGNALITH_TEST_OPENSEARCH: https://localhost:9200
+          SIGNALITH_TEST_OPENSEARCH_CA: ${{ runner.temp }}/signalith-secrets/opensearch-ca.pem
+          SIGNALITH_TEST_OPENSEARCH_CERT: ${{ runner.temp }}/signalith-secrets/opensearch-client.pem
+          SIGNALITH_TEST_OPENSEARCH_KEY: ${{ runner.temp }}/signalith-secrets/opensearch-client-key.pem
+        run: go test -tags integration -count=1 -v -run '^TestClusterOSIdentity$' -timeout 20m ./internal/integration/
+      # Taking the snapshot needs OpenSearch's admin certificate. A skip
+      # fails the job.
+      - name: Signalith's login cannot restore into audit indices on OpenSearch 2.17
+        env:
+          SIGNALITH_TEST_OPENSEARCH: https://localhost:9200
+          SIGNALITH_TEST_OPENSEARCH_CA: ${{ runner.temp }}/os-admin/root-ca.pem
+          SIGNALITH_TEST_OPENSEARCH_CERT: ${{ runner.temp }}/os-admin/admin.pem
+          SIGNALITH_TEST_OPENSEARCH_KEY: ${{ runner.temp }}/os-admin/admin-key.pem
+          SIGNALITH_TEST_SNAPSHOT_REPO: ci-snapshots
+          SIGNALITH_TEST_MAIN_CERT: ${{ runner.temp }}/signalith-secrets/opensearch-client.pem
+          SIGNALITH_TEST_MAIN_KEY: ${{ runner.temp }}/signalith-secrets/opensearch-client-key.pem
+        run: |
+          admin="$RUNNER_TEMP/os-admin"
+          mkdir -p "$admin"
+          for f in root-ca.pem admin.pem admin-key.pem; do
+            $COMPOSE cp "opensearch:/usr/share/opensearch/config/certs/$f" "$admin/"
+          done
+          curl -fsS --cacert "$SIGNALITH_TEST_OPENSEARCH_CA" --cert "$admin/admin.pem" --key "$admin/admin-key.pem" \
+            -X PUT -H 'Content-Type: application/json' -d '{"type":"fs","settings":{"location":"/usr/share/opensearch/cold/ci-snapshots"}}' \
+            "$SIGNALITH_TEST_OPENSEARCH/_snapshot/$SIGNALITH_TEST_SNAPSHOT_REPO"; echo
+          set -o pipefail
+          go test -tags integration -count=1 -v -timeout 10m -run '^TestMainLoginCannotRestoreAuditIndices$' ./internal/integration/ | tee "$RUNNER_TEMP/must-run.txt"
+          grep -q -- "--- PASS: TestMainLoginCannotRestoreAuditIndices " "$RUNNER_TEMP/must-run.txt" || { echo "::error::TestMainLoginCannotRestoreAuditIndices did not run and pass"; exit 1; }
+      - name: Container logs
+        if: failure()
+        run: $COMPOSE logs --no-color --tail 300
+
+  # Every fuzz target for a short while, so a change that makes a parser
+  # crash or hang on odd input is caught before it merges. The nightly
+  # fuzz workflow runs them for longer.
+  fuzz:
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    if: needs.changes.outputs.fuzz == 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - run: .github/scripts/fuzz.sh
+        env:
+          FUZZTIME: 10s
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: fuzz-failures
+          path: '**/testdata/fuzz/'
+
+  release-build:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: Cross-compile
+        run: |
+          for target in linux/amd64 linux/arm64 windows/amd64; do
+            os=${target%/*}; arch=${target#*/}; ext=""; [ "$os" = windows ] && ext=.exe
+            GOOS=$os GOARCH=$arch CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${GITHUB_SHA::7}" -o dist/signalith-$os-$arch$ext ./cmd/signalith
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signalith-binaries
+          path: dist/
+
+  # Fails when a Go file isn't formatted with gofmt.
+  gofmt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: gofmt -l
+        run: |
+          unformatted=$(gofmt -l $(git ls-files '*.go'))
+          if [ -n "$unformatted" ]; then
+            echo "These files need gofmt -w:"; echo "$unformatted"; exit 1
+          fi
+
+  # Measures statement coverage of the unit tests, writes the total to the
+  # job summary and fails below 90%.
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - run: go test -short -timeout 20m -coverprofile=coverage.out ./...
+      - name: Total coverage
+        run: |
+          total=$(go tool cover -func=coverage.out | awk '/^total:/ {sub("%", "", $3); print $3}')
+          echo "Statement coverage: $total%" | tee -a "$GITHUB_STEP_SUMMARY"
+          awk -v t="$total" 'BEGIN { exit !(t >= 90) }' || { echo "Coverage is below 90%"; exit 1; }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage
+          path: coverage.out
+
+  # Reports branch coverage (both outcomes of every if, for and switch
+  # case) with gobco, one package at a time. Runs on main only, reports and
+  # never fails: Go's own tool measures statements, not branches.
+  branch-coverage:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: Install gobco
+        run: go install github.com/rillig/gobco@v1.3.4
+      - name: Branch coverage
+        run: |
+          covered=0; total=0; : > branch-coverage.txt
+          for pkg in $(go list -f '{{if or .TestGoFiles .XTestGoFiles}}{{.Dir}}{{end}}' ./...); do
+            rel=./${pkg#"$PWD"/}
+            line=$(cd "$pkg" && gobco -branch -test=-short . 2>/dev/null | grep '^Branch coverage:' || true)
+            c=$(echo "$line" | sed -n 's#^Branch coverage: \([0-9]*\)/\([0-9]*\)#\1#p')
+            t=$(echo "$line" | sed -n 's#^Branch coverage: \([0-9]*\)/\([0-9]*\)#\2#p')
+            if [ -z "$t" ]; then echo "$rel: not measured" >> branch-coverage.txt; continue; fi
+            echo "$rel: $c/$t" >> branch-coverage.txt
+            covered=$((covered + c)); total=$((total + t))
+          done
+          cat branch-coverage.txt
+          pct=$(awk -v c="$covered" -v t="$total" 'BEGIN { if (t) printf "%.1f", 100 * c / t; else print "0" }')
+          echo "Branch coverage: $pct% ($covered of $total branch outcomes)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: branch-coverage
+          path: branch-coverage.txt
+
+  # Builds the release binaries twice, from two checkouts of the commit in
+  # different folders with an empty build cache the second time, and fails
+  # when the files differ. Not a required check.
+  rebuild-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: Build twice and compare
+        run: |
+          build() {
+            for target in linux/amd64 linux/arm64 windows/amd64; do
+              os=${target%/*}; arch=${target#*/}; ext=""; [ "$os" = windows ] && ext=.exe
+              GOOS=$os GOARCH=$arch CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${GITHUB_SHA::7}" -o "$1/signalith-$os-$arch$ext" ./cmd/signalith
+            done
+          }
+          build "$RUNNER_TEMP/first"
+          copy="$RUNNER_TEMP/elsewhere/signalith"
+          # A clone, not a worktree: Go records the commit only in a
+          # checkout with a .git folder.
+          git clone -q --no-checkout . "$copy"
+          git -C "$copy" checkout -q --detach "$(git rev-parse HEAD)"
+          go clean -cache
+          (cd "$copy" && build "$RUNNER_TEMP/second")
+          (cd "$RUNNER_TEMP/first" && sha256sum *) | tee first.sha256
+          (cd "$RUNNER_TEMP/second" && sha256sum *) > second.sha256
+          diff first.sha256 second.sha256 && echo "Both builds are identical." | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # Builds the .deb, .rpm and .msi packages and tests installing,
+  # upgrading from the latest release and removing each one.
+  packages:
+    needs: [changes, test]
+    if: needs.changes.outputs.packages == 'true'
+    uses: ./.github/workflows/packages.yml
+
+  # The cloud test lab (deploy/lab): shellcheck of its scripts, and
+  # Terraform's format and validate. Not a required check.
+  lab:
+    needs: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    if: needs.changes.outputs.lab == 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Shellcheck the setup, end-to-end and load test scripts
+        run: shellcheck -s bash deploy/lab/lab-setup.sh deploy/lab/lab-e2e.sh deploy/lab/lab-loadtest.sh
+      # The lab installs Go only if its tarball matches deploy/lab/go.sha256.
+      - name: Pinned Go checksums match what go.dev publishes
+        run: |
+          curl -fsSL 'https://go.dev/dl/?mode=json&include=all' > "$RUNNER_TEMP/go.json"
+          while read -r want file; do
+            got=$(jq -r --arg f "$file" '.[].files[] | select(.filename == $f) | .sha256' "$RUNNER_TEMP/go.json")
+            if [ "$got" != "$want" ]; then
+              echo "::error::deploy/lab/go.sha256 pins $want for $file; go.dev publishes '$got'"
+              echo "$got  $file"
+              bad=1
+            fi
+          done < deploy/lab/go.sha256
+          [ -z "${bad:-}" ]
+      - name: Terraform format and validate
+        working-directory: deploy/lab
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/terraform.zip" https://releases.hashicorp.com/terraform/1.9.8/terraform_1.9.8_linux_amd64.zip
+          echo "186e0145f5e5f2eb97cbd785bc78f21bae4ef15119349f6ad4fa535b83b10df8  $RUNNER_TEMP/terraform.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/terraform.zip" -d "$RUNNER_TEMP/tf"
+          "$RUNNER_TEMP/tf/terraform" fmt -check -diff
+          "$RUNNER_TEMP/tf/terraform" init -backend=false -input=false
+          "$RUNNER_TEMP/tf/terraform" validate
+
+  # The network sensor install script (deploy/sensor): shellcheck, the
+  # systemd units, the repository keys it pins against what each publisher
+  # serves, and its dry runs on every system it supports. Not a required
+  # check.
+  sensor-script:
+    needs: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    if: needs.changes.outputs.sensor == 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: Shellcheck the script and its helpers
+        run: shellcheck -s sh deploy/sensor/install.sh deploy/sensor/lib/*.sh .github/scripts/sensor-*.sh
+      - name: Check the systemd units
+        run: |
+          units=$(mktemp -d)
+          cp deploy/sensor/systemd/* "$units/"
+          sed -i 's/@IFACE_UNIT@/sys-subsystem-net-devices-cap0.device/g; s/@IFACE@/cap0/g' "$units"/*
+          # The programs the units start, as stand-ins.
+          for f in /opt/fluent-bit/bin/fluent-bit /opt/zeek/bin/zeekctl /usr/bin/suricata \
+            /usr/lib/signalith-sensor/capture-up.sh /usr/lib/signalith-sensor/status.sh /usr/lib/signalith-sensor/rules-update.sh; do
+            sudo install -D -m 755 /bin/true "$f"
+          done
+          cd "$units"
+          out=$(SYSTEMD_LOG_LEVEL=warning systemd-analyze verify ./*.service ./*.timer 2>&1)
+          echo "$out"
+          test -z "$out"
+      - name: Check the pinned repository keys
+        run: .github/scripts/sensor-keys.sh
+      # Fails while a pin is empty (the required test jobs only log it).
+      - name: Check every repository key is pinned
+        if: always()
+        run: SIGNALITH_SENSOR_KEYS=required go test -run 'TestSensorKeyFingerprintsSet$' ./deploy
+      # The script's own tests, which run it against a fake machine, in
+      # each supported system, with its sh, sed, awk and coreutils.
+      - name: Dry runs on Ubuntu, Debian, Rocky and Alma Linux
+        if: always()
+        run: |
+          CGO_ENABLED=0 go test -c -o "$RUNNER_TEMP/deploy.test" ./deploy
+          for image in ubuntu:22.04 ubuntu:24.04 debian:12 debian:13 rockylinux:9 almalinux:9; do
+            echo "== $image"
+            docker run --rm -v "$PWD:/src:ro" -v "$RUNNER_TEMP/deploy.test:/deploy.test:ro" -w /src/deploy "$image" \
+              /deploy.test -test.v -test.run 'TestSensorScript(Parses|Refuses|DryRun|DryRunOptions|PortChoice)$|TestSensorStatusLine'
+          done
+
+  # A real sensor on this machine: the line the Add data page makes, run
+  # against the Docker quick start, with traffic replayed on a capture
+  # port; then run again, and uninstalled. It installs from the vendors'
+  # repositories, so it needs them up. Not a required check.
+  sensor-install:
+    needs: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      COMPOSE: docker compose -f deploy/docker/docker-compose.yml -f deploy/docker/docker-compose.build.yml
+    if: needs.changes.outputs.sensor == 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start the Docker quick start and sign in
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q tcpdump tcpreplay jq
+          $COMPOSE up -d --build
+          for i in $(seq 1 60); do
+            $COMPOSE cp signalith:/var/lib/signalith/tls/ca.pem "$RUNNER_TEMP/signalith-ca.pem" 2>/dev/null &&
+              curl -sf -o /dev/null --cacert "$RUNNER_TEMP/signalith-ca.pem" https://localhost:9000/api/tls/ca.pem && break
+            sleep 3
+          done
+          password=$($COMPOSE exec -T signalith signalith initial-password)
+          curl -sf -c "$RUNNER_TEMP/cookies" --cacert "$RUNNER_TEMP/signalith-ca.pem" -H 'Content-Type: application/json' \
+            -d "$(jq -n --arg p "$password" '{username: "signalithadmin", password: $p}')" https://localhost:9000/api/login > /dev/null
+          # The first password Signalith made must be replaced before
+          # anything else.
+          newpw=$(openssl rand -hex 16)
+          curl -sf -b "$RUNNER_TEMP/cookies" -c "$RUNNER_TEMP/cookies" --cacert "$RUNNER_TEMP/signalith-ca.pem" -H 'Content-Type: application/json' \
+            -d "$(jq -n --arg c "$password" --arg n "$newpw" '{current_password: $c, new_password: $n}')" \
+            https://localhost:9000/api/me/password > /dev/null
+          # Then two-step sign-in, which admins must use.
+          PASSWORD="$newpw" SIGNALITH=https://localhost:9000 SIGNALITH_CA="$RUNNER_TEMP/signalith-ca.pem" COOKIES="$RUNNER_TEMP/cookies" \
+            sh .github/scripts/ci-two-step.sh
+          for i in $(seq 1 60); do
+            curl -sf -b "$RUNNER_TEMP/cookies" --cacert "$RUNNER_TEMP/signalith-ca.pem" https://localhost:9000/api/health |
+              jq -e '.opensearch.status == "green" or .opensearch.status == "yellow"' > /dev/null && break
+            sleep 3
+          done
+      - name: Install a sensor, send it traffic, run it again, uninstall
+        env:
+          SIGNALITH: https://localhost:9000
+          SIGNALITH_CA: ${{ runner.temp }}/signalith-ca.pem
+          COOKIES: ${{ runner.temp }}/cookies
+        run: .github/scripts/sensor-install-ci.sh
+      - name: Sensor logs
+        if: failure()
+        run: |
+          sudo journalctl --no-pager -n 200 -u signalith-zeek -u signalith-suricata -u signalith-fluent-bit -u signalith-suricata-update || true
+          echo "== Suricata's own test of the sensor settings and rules"
+          sudo suricata -T -v -c /etc/suricata/signalith-sensor.yaml 2>&1 | tail -n 40 || true
+          sudo suricata-update --etopen --data-dir /var/lib/signalith-sensor/suricata --suricata-conf /etc/suricata/signalith-sensor-test.yaml \
+            --disable-conf /etc/suricata/disable.conf --no-reload --fail -v 2>&1 | grep -v 'Loading distribution' | tail -n 60 || true
+          echo "rc=$?"
+          sudo mkdir -p /tmp/sct && sudo suricata -T -v -l /tmp/sct -c /etc/suricata/signalith-sensor-test.yaml \
+            -S /var/lib/signalith-sensor/suricata/rules/suricata.rules 2>&1 | tail -n 40 || true
+          sudo ls -la /var/lib/signalith-sensor/suricata/rules /etc/suricata || true
+          sudo grep -c 'sid:9900001' /var/lib/signalith-sensor/suricata/rules/suricata.rules || true
+          sudo tail -n 20 /var/log/suricata/signalith/eve.json | cut -c1-300 || true
+          sudo dmesg | tail -n 20 || true
+          $COMPOSE logs --no-color signalith | tail -n 200
+
+  # One check for branch protection to require in place of jobs that a
+  # pull request may skip: packages runs only when packaging files change,
+  # and a required check that never reports would block the merge. This
+  # passes when each job below passed or was skipped, and fails otherwise.
+  ci-passed:
+    if: always()
+    needs: [gofmt, coverage, packages]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: gofmt, coverage and packages passed or were skipped
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$RESULTS" | jq -e 'all(.[]; .result == "success" or .result == "skipped")' >/dev/null

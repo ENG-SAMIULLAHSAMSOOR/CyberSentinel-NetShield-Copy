@@ -1,0 +1,148 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CyberSentinel | Security Operations Center</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+
+<header>
+    <h1>CYBERSENTINEL</h1>
+    <p>Security Operations Center</p>
+</header>
+
+<main>
+
+<section id="login" class="panel">
+    <h2>Local dashboard access</h2>
+    <input id="token" type="password"
+           placeholder="Enter local access token">
+    <button id="connect">Connect</button>
+</section>
+
+<p id="message"></p>
+
+<div id="dashboard" hidden>
+
+    <div class="toolbar">
+        <h2>Security Overview</h2>
+        <button id="refresh">Refresh</button>
+        <button id="json">Export JSON</button>
+        <button id="csv">Export CSV</button>
+    </div>
+
+    <div class="cards">
+        <article><small>Registered Events</small>
+            <strong id="events">0</strong></article>
+        <article><small>Security Findings</small>
+            <strong id="findings">0</strong></article>
+        <article><small>Collection Cursors</small>
+            <strong id="cursors">0</strong></article>
+        <article><small>Processing Runs</small>
+            <strong id="runs">0</strong></article>
+    </div>
+
+    <div class="columns">
+
+        <section class="panel">
+            <h2>Event Sources</h2>
+            <div id="sources"></div>
+        </section>
+
+        <section class="panel">
+            <h2>Severity Distribution</h2>
+            <div id="severity"></div>
+        </section>
+
+        <section class="panel">
+            <h2>Windows Event Types</h2>
+            <div id="eventtypes"></div>
+        </section>
+
+        <section class="panel">
+            <h2>Collection Health</h2>
+            <pre id="health"></pre>
+        </section>
+
+    </div>
+
+    <section class="panel">
+        <h2>Detection Rule Coverage</h2>
+        <table>
+            <thead>
+                <tr><th>Rule</th><th>Detection</th>
+                <th>MITRE ATT&amp;CK</th></tr>
+            </thead>
+            <tbody>
+                <tr><td>CS-LIVE-001</td>
+                    <td>Repeated authentication failures</td>
+                    <td>T1110</td></tr>
+                <tr><td>CS-LIVE-002</td>
+                    <td>Suspicious PowerShell indicators</td>
+                    <td>T1059.001</td></tr>
+                <tr><td>CS-LIVE-003</td>
+                    <td>Administrator membership change</td>
+                    <td>T1098</td></tr>
+                <tr><td>CS-LIVE-004</td>
+                    <td>Potential network discovery</td>
+                    <td>T1046</td></tr>
+            </tbody>
+        </table>
+    </section>
+
+    <section class="panel">
+
+        <h2>Security Findings</h2>
+
+        <select id="filter">
+            <option value="">All severities</option>
+            <option value="critical">Critical</option>
+            <option value="high">High</option>
+            <option value="medium">Medium</option>
+            <option value="low">Low</option>
+        </select>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Rule</th>
+                    <th>Finding</th>
+                    <th>Severity</th>
+                    <th>Risk</th>
+                    <th>MITRE</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody id="findingrows"></tbody>
+        </table>
+    </section>
+
+    <section class="panel">
+        <h2>Recent Processing Runs</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Time</th>
+                    <th>Received</th>
+                    <th>Accepted</th>
+                    <th>Duplicates</th>
+                    <th>Findings</th>
+                </tr>
+            </thead>
+            <tbody id="runrows"></tbody>
+        </table>
+    </section>
+
+    <footer>
+        CyberSentinel Research Platform |
+        Read-only SOC Dashboard |
+        Automatic response disabled
+    </footer>
+
+</div>
+</main>
+</body>
+</html>

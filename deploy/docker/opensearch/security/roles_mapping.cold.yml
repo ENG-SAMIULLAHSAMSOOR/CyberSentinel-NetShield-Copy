@@ -1,0 +1,46 @@
+# roles_mapping.yml with cold storage turned on: docker-compose.cold.yml
+# puts this file in its place. It also gives Signalith's certificates the
+# signalith_cold_storage role from roles.yml, which lets it snapshot its
+# old days into the cold storage repository, mount them from there and
+# delete their snapshots (docs/cold-storage.md).
+#
+# Signalith's client certificate (CN=signalith) gets the signalith_server
+# role from roles.yml, and so does each server's own certificate when
+# several Signalith servers share one OpenSearch (CN=signalith-server-<name>,
+# from the same CA). The pattern is signalith-server-*, not signalith-*,
+# which would also match the admin certificate (CN=signalith-admin). That
+# one needs no role: OpenSearch trusts it fully
+# (plugins.security.authcz.admin_dn).
+_meta:
+  type: "rolesmapping"
+  config_version: 2
+
+signalith_server:
+  users:
+    - "signalith"
+    - "signalith-server-*"
+
+# signalith_audit_writer only adds audit records (roles.yml). The audit
+# certificate Signalith's own installs make next to CN=signalith gets it
+# (CN=signalith-audit), and so does each server's own one
+# (CN=signalith-audit-<name>, issued with its CN=signalith-server-<name>
+# one). Signalith's own login, CN=signalith, does not: an install whose
+# audit certificate is missing keeps its audit records in its spool,
+# with an audit.refused record and alert, until it has one
+# (docs/opensearch-security.md).
+signalith_audit_writer:
+  users:
+    - "signalith-audit"
+    - "signalith-audit-*"
+
+# signalith_snapshots (roles.yml, for scheduled snapshots) is not mapped
+# here: it lets Signalith delete snapshots, so it is mapped only once you
+# want them. In the Docker quick start, snapshot.sh register maps it, and
+# load-security.sh keeps it mapped while a snapshot repository or
+# Signalith's snapshot policy exists; in the Helm chart,
+# opensearch.snapshotRole: true maps it (docs/backup.md).
+
+signalith_cold_storage:
+  users:
+    - "signalith"
+    - "signalith-server-*"
