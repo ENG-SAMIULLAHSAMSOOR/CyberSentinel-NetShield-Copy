@@ -1,0 +1,16 @@
+{
+  "fixture_kind": "synthetic_test_data",
+  "mode": "offline_analysis",
+  "automatic_blocking": false,
+  "total_events": 4,
+  "categories": {
+    "invalid_destination": 1,
+    "mdns_multicast_candidate": 1,
+    "udp_5353_requires_review": 1,
+    "other_network_activity": 1
+  },
+  "top_processes": [
+    ["example-client.exe", 2],
+    ["example-discovery.exe", 2]
+  ]
+}

@@ -1,0 +1,5 @@
+RecordID,Time,Process,Protocol,DestinationIP,DestinationPort
+SYN-001,2000-01-01T00:00:01Z,example-client.exe,tcp,192.0.2.10,443
+SYN-002,2000-01-01T00:00:02Z,example-discovery.exe,udp,224.0.0.251,5353
+SYN-003,2000-01-01T00:00:03Z,example-discovery.exe,udp,198.51.100.20,5353
+SYN-004,2000-01-01T00:00:04Z,example-client.exe,tcp,not-an-ip,443
