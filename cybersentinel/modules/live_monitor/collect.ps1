@@ -1,4 +1,4 @@
-﻿param(
+param(
     [switch]$Continuous,
 
     [ValidateRange(15,3600)]
@@ -30,11 +30,11 @@ $controller = Join-Path $PSScriptRoot "controller.py"
 $sources = @(
     @{
         Channel = "Microsoft-Windows-Sysmon/Operational"
-        Filter = "(EventID=1 or EventID=3)"
+        Filter = "(EventID=1 or EventID=3 or EventID=9)"
     },
     @{
         Channel = "Security"
-        Filter = "(EventID=4624 or EventID=4625 or EventID=4732)"
+        Filter = "(EventID=4624 or EventID=4625 or EventID=4732 or EventID=1102 or EventID=4719 or EventID=4720 or EventID=4722 or EventID=4724 or EventID=4726 or EventID=4733)"
     }
 )
 
@@ -159,6 +159,9 @@ do {
                     host = $record.MachineName
                     user = $username
                     process = $image
+                    image_path = $fields["Image"]
+                    process_id = $fields["ProcessId"]
+                    device = $fields["Device"]
                     command_line = $fields["CommandLine"]
                     destination_ip = $fields["DestinationIp"]
                     destination_port = $fields["DestinationPort"]
@@ -222,4 +225,3 @@ do {
     }
 
 } while ($Continuous)
-

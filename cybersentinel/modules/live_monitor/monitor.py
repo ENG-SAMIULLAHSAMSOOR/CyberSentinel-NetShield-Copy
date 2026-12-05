@@ -3,6 +3,14 @@
 import json
 import hashlib
 import sqlite3
+import ntpath
+import ipaddress
+import time
+
+if __package__:
+    from .soc_operations import SCHEMA, record_intel_match
+else:
+    from soc_operations import SCHEMA, record_intel_match
 
 from pathlib import Path
 from contextlib import closing
@@ -38,6 +46,22 @@ RULES = {
     }
 }
 
+
+RULES.update({'CS-LIVE-005': {'title': 'Security audit log cleared', 'severity': 'high', 'risk_score': 85, 'mitre': 'T1070.001'}, 'CS-LIVE-006': {'title': 'Audit policy changed', 'severity': 'medium', 'risk_score': 60, 'mitre': 'T1562.002'}, 'CS-LIVE-007': {'title': 'User account created', 'severity': 'medium', 'risk_score': 55, 'mitre': 'T1136.001'}, 'CS-LIVE-008': {'title': 'User account enabled', 'severity': 'medium', 'risk_score': 50, 'mitre': 'T1098'}, 'CS-LIVE-009': {'title': 'Account password reset attempted', 'severity': 'medium', 'risk_score': 55, 'mitre': 'T1098'}, 'CS-LIVE-010': {'title': 'User account deleted', 'severity': 'medium', 'risk_score': 55, 'mitre': 'T1531'}, 'CS-LIVE-011': {'title': 'Security group member removed', 'severity': 'medium', 'risk_score': 50, 'mitre': 'T1531'}, 'CS-LIVE-012': {'title': 'Raw disk access observed', 'severity': 'medium', 'risk_score': 60, 'mitre': ''}})
+
+ADVANCED_EVENT_RULES = {('Security', 1102): 'CS-LIVE-005', ('Security', 4719): 'CS-LIVE-006', ('Security', 4720): 'CS-LIVE-007', ('Security', 4722): 'CS-LIVE-008', ('Security', 4724): 'CS-LIVE-009', ('Security', 4726): 'CS-LIVE-010', ('Security', 4733): 'CS-LIVE-011', ('Microsoft-Windows-Sysmon/Operational', 9): 'CS-LIVE-012'}
+
+RULES["CS-LIVE-013"] = {
+    "title": "Repeated connection to a previously unobserved public IPv4 destination",
+    "severity": "medium",
+    "risk_score": 55,
+    "mitre": ""
+}
+
+RULES["CS-LIVE-014"] = {
+    "title": "Destination matches a locally managed threat indicator",
+    "severity": "medium", "risk_score": 60, "mitre": ""
+}
 
 def now():
     return datetime.now(timezone.utc).isoformat()
@@ -81,6 +105,14 @@ class LiveMonitor:
                     group_sid TEXT NOT NULL
                 );
 
+                CREATE TABLE IF NOT EXISTS event_context (
+                    event_key TEXT PRIMARY KEY,
+                    process_name TEXT NOT NULL,
+                    image_path TEXT NOT NULL,
+                    process_id TEXT NOT NULL,
+                    device TEXT NOT NULL
+                );
+
                 CREATE TABLE IF NOT EXISTS findings (
                     fingerprint TEXT PRIMARY KEY,
                     rule_id TEXT NOT NULL,
@@ -111,13 +143,18 @@ class LiveMonitor:
                 CREATE INDEX IF NOT EXISTS idx_events_network
                 ON events(event_id, host, destination, event_time);
 
+                CREATE INDEX IF NOT EXISTS idx_behavior_baseline
+                ON events(event_id, host, event_time, destination);
+
                 CREATE INDEX IF NOT EXISTS idx_events_time
                 ON events(event_time);
             """)
+            db.executescript(SCHEMA)
 
     def connect(self):
         db = sqlite3.connect(self.path, timeout=30)
         db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys=ON")
         return db
 
     def cursors(self):
@@ -211,7 +248,17 @@ class LiveMonitor:
                     duplicates += 1
                 else:
                     accepted.append(key)
+                    if channel == "Microsoft-Windows-Sysmon/Operational" and event_id == 9:
+                        db.execute("""
+                            INSERT INTO event_context VALUES (?, ?, ?, ?, ?)
+                        """, (
+                            key, process,
+                            str(event.get("image_path") or "")[:1024],
+                            str(event.get("process_id") or "")[:32],
+                            str(event.get("device") or "")[:1024]
+                        ))
 
+            intel_clock = time.time()
             for key in accepted:
 
                 row = db.execute(
@@ -219,9 +266,17 @@ class LiveMonitor:
                     (key,)
                 ).fetchone()
 
+                if row["channel"] == "Microsoft-Windows-Sysmon/Operational" and row["event_id"] == 3:
+                    generated += self.record_novel_destination(db, row)
+                    generated += record_intel_match(db, row, RULES["CS-LIVE-014"], intel_clock)
+
                 matches = self.correlate(db, row)
 
                 for rule_id, evidence in matches:
+
+                    if rule_id == "CS-LIVE-012":
+                        generated += self.record_raw_disk(db, row, evidence)
+                        continue
 
                     fingerprint = digest([
                         rule_id, sorted(evidence)
@@ -283,12 +338,172 @@ class LiveMonitor:
             "new_findings": generated
         }
 
+    def record_novel_destination(self, db, event):
+        """Detect repeated connections to a new public IP against recent observed history."""
+        channel = "Microsoft-Windows-Sysmon/Operational"
+        rule_id = "CS-LIVE-013"
+        host, destination, t = event["host"], event["destination"], event["event_time"]
+        try:
+            address = ipaddress.ip_address(destination)
+        except ValueError:
+            return 0
+        if address.version != 4 or str(address) != destination or not address.is_global or address.is_multicast:
+            return 0
+        bucket_start = int(t // 300) * 300
+        baseline_start = bucket_start - 86400
+        known = db.execute("""
+            SELECT 1 FROM events WHERE event_id=3 AND host=? AND destination=?
+            AND channel=? AND event_time>=? AND event_time<? LIMIT 1
+        """, (host, destination, channel, baseline_start, bucket_start)).fetchone()
+        if known:
+            return 0
+        recent = db.execute("""
+            SELECT event_key, event_time FROM events
+            WHERE event_id=3 AND host=? AND destination=? AND channel=?
+            AND event_time>=? AND event_time<=?
+            ORDER BY event_time, event_key
+        """, (host, destination, channel, bucket_start, t)).fetchall()
+        if len(recent) < 5:
+            return 0
+        baseline = db.execute("""
+            SELECT COUNT(*) AS n, COUNT(DISTINCT destination) AS destinations,
+                   MIN(event_time) AS first, MAX(event_time) AS last
+            FROM events WHERE event_id=3 AND host=? AND channel=?
+            AND destination<>'' AND event_time>=? AND event_time<?
+        """, (host, channel, baseline_start, bucket_start)).fetchone()
+        if (baseline["n"] < 100 or baseline["destinations"] < 5
+                or baseline["last"] - baseline["first"] < 3600):
+            return 0
+        fingerprint = digest(["network-novelty-v1", rule_id, host, destination, bucket_start])
+        keys = [r["event_key"] for r in recent]
+        payload = {
+            "rule_id": rule_id, **RULES[rule_id], "host": host,
+            "destination_ip": destination,
+            "evidence_event_keys": keys,
+            "status": "requires_review", "automatic_response": False,
+            "risk_model": "network-novelty-v1",
+            "risk_reasons": [
+                "At least five observations of a public IPv4 destination in a five-minute bucket.",
+                "No exact destination match in the preceding 24-hour observed window.",
+                "Baseline contains at least 100 network events, five distinct destinations, and one hour of observed activity.",
+                "Novel connections may be legitimate; no maliciousness or reputation determination is implied."
+            ],
+            "baseline_event_count": baseline["n"],
+            "baseline_distinct_destinations": baseline["destinations"],
+            "baseline_observed_span_seconds": baseline["last"] - baseline["first"],
+            "baseline_window_seconds": 86400,
+            "aggregation_window_seconds": 300,
+            "occurrence_count": len(keys),
+            "first_seen": recent[0]["event_time"], "last_seen": recent[-1]["event_time"]
+        }
+        existing = db.execute(
+            "SELECT payload,status FROM findings WHERE fingerprint=?", (fingerprint,)
+        ).fetchone()
+        if existing:
+            old = json.loads(existing["payload"])
+            merged = sorted(set(old["evidence_event_keys"]) | set(keys))
+            old.update(evidence_event_keys=merged, occurrence_count=len(merged),
+                       first_seen=min(old["first_seen"], payload["first_seen"]),
+                       last_seen=max(old["last_seen"], payload["last_seen"]),
+                       status=existing["status"])
+            db.execute("UPDATE findings SET payload=? WHERE fingerprint=?",
+                       (json.dumps(old), fingerprint))
+            return 0
+        db.execute("INSERT INTO findings VALUES (?, ?, ?, ?, ?, ?, ?)",
+                   (fingerprint, rule_id, payload["severity"], payload["risk_score"],
+                    json.dumps(payload), now(), "requires_review"))
+        return 1
+
+    def record_raw_disk(self, db, event, evidence):
+        """Triage observed access; never suppress events or infer verified identity."""
+        rule_id = "CS-LIVE-012"
+        context = db.execute(
+            "SELECT * FROM event_context WHERE event_key=?",
+            (event["event_key"],)
+        ).fetchone()
+        path = ntpath.normcase(ntpath.normpath(context["image_path"])) if (
+            context and context["image_path"]
+        ) else ""
+        name = context["process_name"] if context else ""
+        pid = context["process_id"] if context else ""
+        device = context["device"].lower() if context else ""
+        score = 60
+        reason = "Raw disk access observed; process context incomplete or unclassified."
+        if path == "system" and name == "system" and pid == "4":
+            score = 30
+            reason = "Reported System image and PID 4; lower triage priority, identity not independently verified."
+        elif path == r"c:\windows\system32\svchost.exe" and name == "svchost.exe":
+            score = 40
+            reason = "Reported Windows system path; lower triage priority, signature and identity not verified."
+        elif any(part in path for part in (
+            "\\users\\", "\\appdata\\", "\\temp\\"
+        )):
+            score = 75
+            reason = "Reported image in a potentially user-writable location; investigate provenance."
+        severity = "high" if score >= 75 else "low" if score < 50 else "medium"
+        # Group only contextual observations with a device. Unknown observations remain separate.
+        bucket = int(event["event_time"] // 300)
+        grouped = bool(path and name and device and pid and ntpath.basename(path) == name)
+        fingerprint = digest(
+            ["raw-disk-v2", rule_id, event["host"], path, name, device, pid, bucket]
+            if grouped else [rule_id, sorted(evidence)]
+        )
+        payload = {
+            "rule_id": rule_id, **RULES[rule_id],
+            "severity": severity, "risk_score": score,
+            "host": event["host"], "evidence_event_keys": evidence,
+            "status": "requires_review", "automatic_response": False,
+            "risk_reasons": [reason], "risk_model": "raw-disk-v2",
+            "identity_verified": False,
+            "process_name": name,
+            "image_path": context["image_path"] if context else "",
+            "process_id": pid, "device": device,
+            "occurrence_count": len(evidence),
+            "first_seen": event["event_time"], "last_seen": event["event_time"],
+            "aggregation_window_seconds": 300 if grouped else 0
+        }
+        existing = db.execute(
+            "SELECT * FROM findings WHERE fingerprint=?", (fingerprint,)
+        ).fetchone()
+        if existing:
+            # Legacy findings never share the versioned aggregate identity.
+            if not grouped:
+                return 0
+            old = json.loads(existing["payload"])
+            keys = sorted(set(old["evidence_event_keys"]) | set(evidence))
+            old["evidence_event_keys"] = keys
+            old["occurrence_count"] = len(keys)
+            old["first_seen"] = min(old["first_seen"], event["event_time"])
+            old["last_seen"] = max(old["last_seen"], event["event_time"])
+            if score > existing["risk_score"]:
+                old["severity"], old["risk_score"] = severity, score
+            old["risk_reasons"] = sorted(set(old["risk_reasons"]) | {reason})
+            old["status"] = existing["status"]
+            db.execute("""
+                UPDATE findings SET severity=?, risk_score=?, payload=?
+                WHERE fingerprint=?
+            """, (old["severity"], old["risk_score"], json.dumps(old), fingerprint))
+            return 0
+        db.execute("""
+            INSERT INTO findings VALUES (?, ?, ?, ?, ?, ?, ?)
+        """, (fingerprint, rule_id, severity, score, json.dumps(payload), now(),
+              "requires_review"))
+        return 1
+
     def correlate(self, db, event):
 
         matches = []
         t = event["event_time"]
         host = event["host"]
         key = event["event_key"]
+
+        advanced_rule = ADVANCED_EVENT_RULES.get(
+            (event["channel"], event["event_id"])
+        )
+
+        if advanced_rule:
+            matches.append((advanced_rule, [key]))
+
 
         if event["event_id"] == 4625 and event["username"]:
 
