@@ -1,4 +1,5 @@
 import csv
+import os
 import json
 import unittest
 from pathlib import Path
@@ -13,11 +14,11 @@ class NetworkAnalysisTests(unittest.TestCase):
     def setUpClass(cls):
         # Public synthetic fixture fallback (not captured network evidence).
         names = ("network-baseline.csv", "network-analysis-report.json")
-        present = [(EVIDENCE / name).is_file() for name in names]
-        if any(present) and not all(present):
+        use_private = os.environ.get("CYBERSENTINEL_NETWORK_EVIDENCE") == "1"
+        if use_private and not all((EVIDENCE / name).is_file() for name in names):
             raise FileNotFoundError("Incomplete private research evidence pair")
-        folder = EVIDENCE if all(present) else FIXTURES
-        cls.dataset_source = "private local evidence" if all(present) else "synthetic fixture"
+        folder = EVIDENCE if use_private else FIXTURES
+        cls.dataset_source = "private local evidence" if use_private else "synthetic fixture"
         print("Network analysis validation source:", cls.dataset_source)
         with (folder / names[0]).open(encoding="utf-8-sig") as f:
             cls.events = list(csv.DictReader(f))
