@@ -135,11 +135,14 @@ func (c *itCluster) waitReady(n int) {
 	deadline := time.Now().Add(90 * time.Second)
 	for {
 		var v clusterView
-		if sess.Do(context.Background(), http.MethodGet, "/api/cluster", nil, &v) == nil && len(v.live()) >= n {
+		ctx, cancel := context.WithDeadline(context.Background(), deadline)
+		err := sess.Do(ctx, http.MethodGet, "/api/cluster", nil, &v)
+		cancel()
+		if err == nil && len(v.live()) >= n {
 			return
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("%d servers not ready", n)
+			t.Fatalf("%d servers not ready (last ready count: %d, last API error: %v)", n, len(v.live()), err)
 		}
 		time.Sleep(time.Second)
 	}
@@ -165,7 +168,9 @@ func (c *itCluster) start(name string) *itServer {
 	t.Helper()
 	s := &itServer{name: name, dir: filepath.Join(c.root, name), port: freePort(t)}
 	must(t, os.MkdirAll(filepath.Join(s.dir, "lookups"), 0o755))
-	cfg := fmt.Sprintf("server:\n  listen: 127.0.0.1:%d\nopensearch:\n  url: %q\n  index_prefix: %s\ncluster:\n  node_name: %s\n",
+	// These disposable servers use password-only test clients, as the cluster
+	// integration harness does. Keep the production MFA default unchanged.
+	cfg := fmt.Sprintf("server:\n  listen: 127.0.0.1:%d\nopensearch:\n  url: %q\n  index_prefix: %s\ncluster:\n  node_name: %s\nauth:\n  mfa_required: \"off\"\n",
 		s.port, c.osURL, c.prefix, name)
 	if urls := itNodeURLs(); len(urls) > 0 {
 		quoted := make([]string, len(urls))
