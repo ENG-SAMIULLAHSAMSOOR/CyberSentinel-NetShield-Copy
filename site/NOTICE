@@ -1,0 +1,106 @@
+Signalith
+Copyright 2026 The Signalith authors
+
+This product includes data from MITRE ATT&CK® (https://attack.mitre.org),
+© The MITRE Corporation. ATT&CK® is a registered trademark of The MITRE
+Corporation. Reproduced and distributed under the ATT&CK terms of use:
+https://attack.mitre.org/resources/legal-and-branding/terms-of-use/
+
+The web UI bundles the Inter and JetBrains Mono typefaces, licensed under the
+SIL Open Font License 1.1 (https://openfontlicense.org).
+Inter: Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter).
+JetBrains Mono: Copyright 2020 The JetBrains Mono Project Authors
+(https://github.com/JetBrains/JetBrainsMono).
+Full license texts are in web/static/assets/licenses/.
+
+The web UI includes icons from Lucide (https://lucide.dev), Copyright (c) 2026
+Lucide Icons and Contributors, licensed under the ISC License. Some Lucide icons
+derive from Feather, Copyright (c) 2013-present Cole Bemis, licensed under the
+MIT License. Full license texts are in web/static/assets/licenses/.
+
+The SigmaHQ content pack (internal/detect/packs/sigmahq) contains detection
+rules from the SigmaHQ project (https://github.com/SigmaHQ/sigma), unchanged,
+by the authors named in each rule. They are licensed under the Detection Rule
+License (DRL) 1.1 (https://github.com/SigmaHQ/Detection-Rule-License), whose
+full text is in internal/detect/packs/sigmahq/LICENSE.Detection.Rules.md.
+Findings raised by these rules credit the rule's author and source, as the
+DRL requires.
+
+The Splunk Security Content pack (internal/detect/packs/splunk) contains
+detection rules, search macros and lookup tables (lookups/, each CSV with its
+yml) from Splunk security_content
+(https://github.com/splunk/security_content), Copyright Splunk Inc., unchanged,
+by the authors named in each rule and table. They are licensed under the Apache License,
+Version 2.0, whose full text is in internal/detect/packs/splunk/LICENSE.
+Signalith converts them to its own detections when it starts. Signalith is not
+affiliated with or endorsed by Splunk.
+
+Network sensor: the sensor install script (deploy/sensor/install.sh) and its
+Docker Compose file install or pull Zeek (BSD 3-Clause License), Suricata and
+suricata-update (GNU General Public License version 2) and Fluent Bit (Apache
+License 2.0) from their publishers' signed package repositories or images, on
+the sensor, and suricata-update downloads the Emerging Threats Open rules
+(Proofpoint, Inc.; the licence text is the LICENSE file in each ruleset
+download) there. Signalith does not include, link or redistribute any of them.
+
+The endpoint configuration checks in internal/endpoint/checks are based on
+rules from the SCAP Security Guide (ComplianceAsCode project,
+https://github.com/ComplianceAsCode/content). Signalith uses the SSG rule
+identifiers and the NIST SP 800-53 references listed in those rules; the check
+titles, descriptions, remediations and queries are Signalith's own. The SCAP
+Security Guide is licensed under the BSD 3-Clause License:
+
+  Copyright (c) 2012-2017, Red Hat, Inc.
+  All rights reserved.
+
+  Redistribution and use in source and binary forms, with or without
+  modification, are permitted provided that the following conditions are met:
+      * Redistributions of source code must retain the above copyright
+        notice, this list of conditions and the following disclaimer.
+      * Redistributions in binary form must reproduce the above copyright
+        notice, this list of conditions and the following disclaimer in the
+        documentation and/or other materials provided with the distribution.
+      * Neither the name of the Red Hat nor the
+        names of its contributors may be used to endorse or promote products
+        derived from this software without specific prior written permission.
+
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+  ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+  WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+  DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY
+  DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+  (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+  LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+  ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+  (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+  SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+The list of common passwords that new passwords are checked against
+(internal/users/common-passwords.txt.gz) is taken from SecLists
+(https://github.com/danielmiessler/SecLists), files
+Passwords/Common-Credentials/xato-net-10-million-passwords-100000.txt and
+Passwords/Common-Credentials/10k-most-common.txt, Copyright (c) 2018 Daniel
+Miessler, licensed under the MIT License. Signalith keeps the entries in lower
+case, less those its check finds through another entry, and compresses them
+(.github/scripts/common-passwords.py).
+
+The Docker image (deploy/docker/Dockerfile) installs Nmap from Debian's
+package repository, for the network scans of the Vulnerabilities page. Nmap is
+Copyright (c) Nmap Software LLC and licensed under the Nmap Public Source
+License (https://nmap.org/npsl/); Signalith runs it as a separate program and
+reads its XML output. The Debian package of Signalith only recommends Nmap.
+
+The Vulnerabilities page uses the NVD API but is not endorsed or certified by
+the NVD (https://nvd.nist.gov). It also downloads CISA's Known Exploited
+Vulnerabilities catalog (https://www.cisa.gov/known-exploited-vulnerabilities-catalog,
+public domain, CC0 1.0) and FIRST's Exploit Prediction Scoring System scores
+(EPSS, https://www.first.org/epss/, used under FIRST's terms of use, with
+credit to FIRST). For the packages installed on Linux hosts, it downloads
+distribution advisories from OSV.dev (https://osv.dev), each under its
+source's license: Debian's security tracker data, Ubuntu Security Notices
+(CC BY-SA 4.0), Red Hat Security Data (CC BY 4.0), AlmaLinux errata (MIT) and
+Rocky Linux errata (BSD). Signalith ships none of this data.
+
+The sign-in country and network checks download the IP-to-ASN database of
+iptoasn.com (https://iptoasn.com), which is made available under the Open Data
+Commons Public Domain Dedication and License (PDDL).
