@@ -1,10 +1,12 @@
-﻿# Copyright 2026 The CyberSentinel contributors
+# Copyright 2026 The CyberSentinel contributors
 # SPDX-License-Identifier: Apache-2.0
 import sys
 import sqlite3
 from pathlib import Path
 
-import pytest
+import tempfile
+import unittest
+from contextlib import closing
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -36,49 +38,37 @@ def make_event(channel, event_id):
         "user": "test-user"
     }
 
-@pytest.mark.parametrize("channel,event_id,rule_id", CASES)
-def test_positive(tmp_path, channel, event_id, rule_id):
+class AdvancedDetectionTests(unittest.TestCase):
+    def test_positive(self):
+        for channel, event_id, rule_id in CASES:
+            with self.subTest(rule=rule_id), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "test.db"
+                monitor = LiveMonitor(path)
+                result = monitor.process([make_event(channel, event_id)])
+                self.assertEqual(result["new_findings"], 1)
+                with closing(sqlite3.connect(path)) as db:
+                    row = db.execute(
+                        "SELECT rule_id, severity, risk_score FROM findings"
+                    ).fetchone()
+                self.assertEqual(row, (
+                    rule_id, RULES[rule_id]["severity"], RULES[rule_id]["risk_score"]
+                ))
 
-    path = tmp_path / "test.db"
-    monitor = LiveMonitor(path)
+    def test_wrong_channel(self):
+        for channel, event_id, rule_id in CASES:
+            with self.subTest(rule=rule_id), tempfile.TemporaryDirectory() as directory:
+                monitor = LiveMonitor(Path(directory) / "test.db")
+                result = monitor.process([make_event("Unrelated-Test-Channel", event_id)])
+                self.assertEqual(result["new_findings"], 0)
 
-    result = monitor.process([
-        make_event(channel, event_id)
-    ])
-
-    assert result["new_findings"] == 1
-
-    with sqlite3.connect(path) as db:
-        row = db.execute(
-            "SELECT rule_id, severity, risk_score FROM findings"
-        ).fetchone()
-
-    assert row[0] == rule_id
-    assert row[1] == RULES[rule_id]["severity"]
-    assert row[2] == RULES[rule_id]["risk_score"]
-
-@pytest.mark.parametrize("channel,event_id,rule_id", CASES)
-def test_wrong_channel(tmp_path, channel, event_id, rule_id):
-
-    monitor = LiveMonitor(tmp_path / "test.db")
-
-    result = monitor.process([
-        make_event("Unrelated-Test-Channel", event_id)
-    ])
-
-    assert result["new_findings"] == 0
-
-@pytest.mark.parametrize("channel,event_id,rule_id", CASES)
-def test_duplicate(tmp_path, channel, event_id, rule_id):
-
-    monitor = LiveMonitor(tmp_path / "test.db")
-
-    event = make_event(channel, event_id)
-
-    first = monitor.process([event])
-    second = monitor.process([event])
-
-    assert first["new_findings"] == 1
-    assert second["new_findings"] == 0
-    assert second["duplicates"] == 1
-    assert monitor.summary()["findings"] == 1
+    def test_duplicate(self):
+        for channel, event_id, rule_id in CASES:
+            with self.subTest(rule=rule_id), tempfile.TemporaryDirectory() as directory:
+                monitor = LiveMonitor(Path(directory) / "test.db")
+                event = make_event(channel, event_id)
+                first = monitor.process([event])
+                second = monitor.process([event])
+                self.assertEqual(first["new_findings"], 1)
+                self.assertEqual(second["new_findings"], 0)
+                self.assertEqual(second["duplicates"], 1)
+                self.assertEqual(monitor.summary()["findings"], 1)

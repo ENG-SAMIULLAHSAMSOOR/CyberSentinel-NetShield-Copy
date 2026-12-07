@@ -1,7 +1,10 @@
 const fs=require("fs"),vm=require("vm"),assert=require("assert"),path=require("path");
 const source=fs.readFileSync(path.join(__dirname,"../modules/netshield/app.js"),"utf8");
-const section=source.slice(source.indexOf("// Firewall Enforcement Observatory"));
-assert(section.startsWith("// Firewall Enforcement Observatory"));
+// Isolate the observatory from later workspaces and their browser timers.
+const start=source.indexOf("// Firewall Enforcement Observatory");
+const end=source.indexOf("// NETSHIELD POLICY COMMAND CENTER",start);
+assert(start>=0 && end>start,"Observatory source boundaries must exist");
+const section=source.slice(start,end);
 const nodes=new Map(),listeners={};
 function node(id){
  if(!nodes.has(id)){
