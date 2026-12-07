@@ -1,8 +1,10 @@
 name: CI
 on:
   push:
-    branches: [main, netshield-v1.0-release]
+    branches: [main]
   pull_request:
+  # Full validation on the private release branch is started explicitly.
+  workflow_dispatch:
 
 # Jobs only read the code; none may push, comment or change settings.
 permissions:
@@ -568,7 +570,7 @@ jobs:
   # case) with gobco, one package at a time. Runs on main only, reports and
   # never fails: Go's own tool measures statements, not branches.
   branch-coverage:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     continue-on-error: true

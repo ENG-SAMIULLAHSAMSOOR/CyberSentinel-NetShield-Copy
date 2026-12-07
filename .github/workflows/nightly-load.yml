@@ -6,12 +6,10 @@ name: Nightly load test
 # sizing table in docs/performance.md (loadtest/sizing-small.yaml on one
 # server, then two), a third upgrades two servers one at a time under
 # load (S7, loadtest/s7-small.yaml), and a fourth stops one node of a
-# three-node OpenSearch under load (S9, loadtest/s9-small.yaml). Nightly
-# only, never on pull requests, so it does not hold up the runners they
-# share.
+# three-node OpenSearch under load (S9, loadtest/s9-small.yaml).
+# Manual full run, never on pull requests, to conserve hosted compute.
 on:
-  schedule:
-    - cron: '30 3 * * *'
+  # Run on demand in this private development repository to conserve the included compute allowance.
   workflow_dispatch:
 
 permissions:

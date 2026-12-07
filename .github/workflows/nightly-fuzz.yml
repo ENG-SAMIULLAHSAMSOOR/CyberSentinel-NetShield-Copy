@@ -3,12 +3,10 @@ name: Nightly fuzz
 # pull requests, to find the rarer inputs that crash or hang a parser. The
 # targets are shared out over four jobs (FUZZ_SHARD), so the whole run
 # fits well inside each job's time limit.
-# Nightly only, never on pull requests, so it does not hold up the runners
-# they share. A failure uploads the inputs that failed; commit each one
+# Manual full run, never on pull requests, to conserve hosted compute. A failure uploads the inputs that failed; commit each one
 # under the package's testdata/fuzz/ with its fix.
 on:
-  schedule:
-    - cron: '0 4 * * *'
+  # Run on demand in this private development repository to conserve the included compute allowance.
   workflow_dispatch:
 
 permissions:

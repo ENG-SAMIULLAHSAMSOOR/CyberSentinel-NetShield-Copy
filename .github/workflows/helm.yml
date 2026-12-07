@@ -26,8 +26,7 @@ on:
       - 'internal/config/**'
       - 'internal/api/server.go'
       - '.github/workflows/helm.yml'
-  schedule:
-    - cron: '41 4 * * 2'
+  # Run on demand in this private development repository to conserve the included compute allowance.
   workflow_dispatch:
 
 permissions:

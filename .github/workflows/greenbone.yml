@@ -3,11 +3,10 @@ name: Greenbone OpenVAS
 # (deploy/ci/greenbone/compose.yaml): the feed loads, then Signalith's
 # GMP client scans two deliberately vulnerable containers and the
 # findings go to the job summary. It takes about an hour, so it runs
-# weekly, by hand, and on pull requests that change the OpenVAS code. It
+# by hand and on pull requests that change the OpenVAS code. It
 # is not a required check.
 on:
-  schedule:
-    - cron: '0 5 * * 0'
+  # Run on demand in this private development repository to conserve the included compute allowance.
   workflow_dispatch:
   pull_request:
     paths:
