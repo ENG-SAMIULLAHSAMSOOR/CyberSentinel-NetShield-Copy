@@ -110,6 +110,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Free disk space for kind and OpenSearch
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo apt-get clean
+          docker builder prune -af
+          df -h /
       - name: Build the image
         run: docker build -f deploy/docker/Dockerfile -t signalith:local .
       - name: Start kind
@@ -117,8 +123,11 @@ jobs:
           kind version
           kind create cluster --name helm --wait 120s
           kind load docker-image signalith:local --name helm
+          docker builder prune -af
+          df -h /
           docker pull -q opensearchproject/opensearch:3.9.0
           kind load docker-image opensearchproject/opensearch:3.9.0 --name helm
+          df -h /
       - name: Install the chart where Pod Security "restricted" is enforced
         run: |
           kubectl create namespace "$NS"

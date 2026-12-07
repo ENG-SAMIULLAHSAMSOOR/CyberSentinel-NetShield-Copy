@@ -13,7 +13,7 @@ import (
 )
 
 // TestDocsQuoteTheBuiltinDetectionCount keeps the number of built-in
-// detections the README and website quote equal to the files shipped.
+// detections the upstream README and website quote equal to the files shipped.
 func TestDocsQuoteTheBuiltinDetectionCount(t *testing.T) {
 	root := filepath.Join("..", "..")
 	files, err := filepath.Glob(filepath.Join(root, "internal", "detect", "builtin", "*.yaml"))
@@ -38,8 +38,8 @@ func TestDocsQuoteTheBuiltinDetectionCount(t *testing.T) {
 		re   string
 		want int
 	}{
-		{"README.md", `ships (\d+)\s+built-in detections`, total},
-		{"README.md", `\); (\d+) are on by default`, total - off},
+		{"UPSTREAM_README.md", `ships (\d+)\s+built-in detections`, total},
+		{"UPSTREAM_README.md", `\); (\d+) are on by default`, total - off},
 		{"site/index.html", `next to (\d+) built-in detections`, total},
 	}
 	for _, c := range checks {

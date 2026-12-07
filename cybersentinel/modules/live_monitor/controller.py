@@ -1,4 +1,6 @@
-﻿"""Command-line controller for CyberSentinel live monitoring."""
+﻿# Copyright 2026 The CyberSentinel contributors
+# SPDX-License-Identifier: Apache-2.0
+"""Command-line controller for CyberSentinel live monitoring."""
 
 import argparse
 import json

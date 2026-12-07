@@ -1,3 +1,5 @@
+// Copyright 2026 The CyberSentinel contributors
+// SPDX-License-Identifier: Apache-2.0
 "use strict";
 const $=id=>document.getElementById(id);
 let token="",data=null,page="overview",busy=false,selectedRule=null,ruleFilter="",actionFilter="";

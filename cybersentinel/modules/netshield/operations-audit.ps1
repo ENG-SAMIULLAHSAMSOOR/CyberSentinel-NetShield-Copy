@@ -1,4 +1,6 @@
-﻿# Read-only Windows Security audit event collection; no audit setting changes.
+﻿# Copyright 2026 The CyberSentinel contributors
+# SPDX-License-Identifier: Apache-2.0
+# Read-only Windows Security audit event collection; no audit setting changes.
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
 [Console]::OutputEncoding=New-Object System.Text.UTF8Encoding($false)

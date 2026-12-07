@@ -317,7 +317,9 @@ func TestDockerCompose(t *testing.T) {
 			t.Errorf("a secret in the environment: %s", name)
 		}
 	}
-	for _, v := range []string{"./signalith.yaml:/etc/signalith/signalith.yaml:ro", "signalith-data:/var/lib/signalith"} {
+	// NetShield's local deployment deliberately uses a read-only named config
+	// volume. CI replaces it with the checked-in example before Docker starts.
+	for _, v := range []string{"cybersentinel-secure-config-20261203-222152:/etc/signalith:ro", "signalith-data:/var/lib/signalith"} {
 		if !slices.Contains(s.Volumes, v) {
 			t.Errorf("signalith lacks volume %s", v)
 		}
@@ -327,7 +329,7 @@ func TestDockerCompose(t *testing.T) {
 		t.Errorf("signalith hardening: read_only %v tmpfs %v cap_drop %v cap_add %v security_opt %v ulimits %v",
 			s.ReadOnly, s.Tmpfs, s.CapDrop, s.CapAdd, s.SecurityOpt, s.Ulimits)
 	}
-	for _, p := range []string{"9000:9000", "7779:7779", "514:5514/udp", "514:5514/tcp", "6514:6514"} {
+	for _, p := range []string{"127.0.0.1:9000:9000", "127.0.0.1:7779:7779", "127.0.0.1:514:5514/udp", "127.0.0.1:514:5514/tcp", "127.0.0.1:6514:6514"} {
 		if !slices.Contains(s.Ports, p) {
 			t.Errorf("signalith does not publish %s", p)
 		}

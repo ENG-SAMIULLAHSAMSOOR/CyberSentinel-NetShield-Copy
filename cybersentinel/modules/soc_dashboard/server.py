@@ -1,4 +1,6 @@
-﻿"""Local CyberSentinel SOC dashboard server."""
+﻿# Copyright 2026 The CyberSentinel contributors
+# SPDX-License-Identifier: Apache-2.0
+"""Local CyberSentinel SOC dashboard server."""
 
 import json
 import secrets

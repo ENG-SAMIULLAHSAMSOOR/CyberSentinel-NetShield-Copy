@@ -1,4 +1,6 @@
-﻿"""CyberSentinel Persistent Detection Storage v0.1.0."""
+﻿# Copyright 2026 The CyberSentinel contributors
+# SPDX-License-Identifier: Apache-2.0
+"""CyberSentinel Persistent Detection Storage v0.1.0."""
 
 import json
 import sqlite3

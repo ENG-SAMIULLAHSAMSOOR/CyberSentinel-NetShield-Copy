@@ -1,4 +1,6 @@
-﻿param(
+﻿# Copyright 2026 The CyberSentinel contributors
+# SPDX-License-Identifier: Apache-2.0
+param(
  [Parameter(Mandatory=$true)][ValidateSet('rule','nat','objects','zones','apps','dns','vpn','audit')][string]$Section,
  [string]$RuleId
 )

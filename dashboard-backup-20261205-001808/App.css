@@ -1,3 +1,5 @@
+/* Copyright 2026 The CyberSentinel contributors */
+/* SPDX-License-Identifier: Apache-2.0 */
 :root { --bg: #080d16; --panel: #101722; --panel2: #141d2a; --line: #202b3a; --muted: #91a4ba; --text: #dce7f4; --cyan: #35a7d6; --green: #50b58a; --amber: #e1a64a; --red: #de6a6a; }
 .app-shell { min-height: 100vh; display: grid; grid-template-columns: 238px minmax(0, 1fr); background: var(--bg); }
 .app-shell.collapsed { grid-template-columns: 68px minmax(0, 1fr); }

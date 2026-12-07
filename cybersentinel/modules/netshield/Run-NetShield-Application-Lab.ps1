@@ -1,4 +1,6 @@
-﻿# Isolated, reversible lab: Windows application-scoped outbound policy, dedicated WSL listener.
+﻿# Copyright 2026 The CyberSentinel contributors
+# SPDX-License-Identifier: Apache-2.0
+# Isolated, reversible lab: Windows application-scoped outbound policy, dedicated WSL listener.
 [CmdletBinding()]
 param([string]$Distro='Ubuntu')
 $ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue'

@@ -1,4 +1,6 @@
-﻿import csv
+﻿# Copyright 2026 The CyberSentinel contributors
+# SPDX-License-Identifier: Apache-2.0
+import csv
 import json
 import ipaddress
 from collections import Counter

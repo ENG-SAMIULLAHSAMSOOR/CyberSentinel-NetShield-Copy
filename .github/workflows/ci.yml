@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main]
+    branches: [main, netshield-v1.0-release]
   pull_request:
 
 # Jobs only read the code; none may push, comment or change settings.
@@ -134,6 +134,7 @@ jobs:
           go-version-file: go.mod
       - name: Start OpenSearch without its security settings loaded
         run: |
+          python3 .github/scripts/prepare-ci-compose.py
           cat > ci-opensearch-port.yml <<'EOF'
           services:
             opensearch:
@@ -363,6 +364,7 @@ jobs:
           go-version-file: go.mod
       - name: Start the Docker quick start's OpenSearch
         run: |
+          python3 .github/scripts/prepare-ci-compose.py
           cat > ci-opensearch-port.yml <<'EOF'
           services:
             opensearch:
@@ -421,6 +423,7 @@ jobs:
           go-version-file: go.mod
       - name: Start the Docker quick start's OpenSearch on 2.17
         run: |
+          python3 .github/scripts/prepare-ci-compose.py
           cat > ci-opensearch-port.yml <<'EOF'
           services:
             opensearch:
@@ -740,6 +743,7 @@ jobs:
           persist-credentials: false
       - name: Start the Docker quick start and sign in
         run: |
+          python3 .github/scripts/prepare-ci-compose.py
           sudo apt-get update -q
           sudo apt-get install -y -q tcpdump tcpreplay jq
           $COMPOSE up -d --build

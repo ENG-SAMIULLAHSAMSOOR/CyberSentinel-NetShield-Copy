@@ -1,4 +1,6 @@
-﻿# Read-only Windows firewall and network snapshot. Never changes policy or logging.
+﻿# Copyright 2026 The CyberSentinel contributors
+# SPDX-License-Identifier: Apache-2.0
+# Read-only Windows firewall and network snapshot. Never changes policy or logging.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)

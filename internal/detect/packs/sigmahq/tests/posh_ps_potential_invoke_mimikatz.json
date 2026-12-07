@@ -1,0 +1,39 @@
+{
+  "rule": "189e3b02-82b2-4b90-9662-411eb64486d4",
+  "cases": [
+    {
+      "expect": true,
+      "source": "synthesized",
+      "channel": "Microsoft-Windows-PowerShell/Operational",
+      "event_id": "4104",
+      "data": {
+        "ScriptBlockText": "DumpCertsDumpCreds"
+      }
+    },
+    {
+      "expect": true,
+      "source": "synthesized",
+      "channel": "Microsoft-Windows-PowerShell/Operational",
+      "event_id": "4104",
+      "data": {
+        "ScriptBlockText": "sekurlsa::logonpasswords"
+      }
+    },
+    {
+      "expect": true,
+      "source": "synthesized",
+      "channel": "Microsoft-Windows-PowerShell/Operational",
+      "event_id": "4104",
+      "data": {
+        "ScriptBlockText": "crypto::certificatesCERT_SYSTEM_STORE_LOCAL_MACHINE"
+      }
+    },
+    {
+      "expect": false,
+      "source": "synthesized",
+      "channel": "Microsoft-Windows-PowerShell/Operational",
+      "event_id": "4104",
+      "data": {}
+    }
+  ]
+}

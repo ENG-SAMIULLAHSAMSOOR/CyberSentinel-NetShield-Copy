@@ -50,13 +50,18 @@ h = hmac.new(k, struct.pack(">Q", step), hashlib.sha1).digest()
 o = h[-1] & 15
 print("%06d" % ((struct.unpack(">I", h[o:o + 4])[0] & 0x7FFFFFFF) % 1000000))'
 }
-code=$(setup)
-status=$(post /api/me/mfa/confirm "$(jq -n --arg c "$code" '{code: $c}')")
-# A set-up started as the server moved its users is started again once.
-if [ "$status" = 409 ] && jq -e '.code == "mfa_no_setup"' "$out" > /dev/null; then
-  echo "confirm: $status $(cat "$out"); starting again"
+# Cluster nodes may still be moving users to their shared store. Restart
+# enrollment only for the explicit no-setup conflict, with bounded backoff.
+attempt=1
+while :; do
   code=$(setup)
   status=$(post /api/me/mfa/confirm "$(jq -n --arg c "$code" '{code: $c}')")
-fi
+  if [ "$status" != 409 ] || ! jq -e '.code == "mfa_no_setup"' "$out" > /dev/null || [ "$attempt" -ge 6 ]; then
+    break
+  fi
+  echo "MFA enrollment was interrupted; retrying after shared-store convergence"
+  attempt=$((attempt + 1))
+  sleep 5
+done
 [ "$status" = 200 ] && jq -e '.recovery_codes | length > 0' "$out" > /dev/null || { echo "confirm: $status $(cat "$out")"; exit 1; }
 echo "two-step sign-in set up for the admin"

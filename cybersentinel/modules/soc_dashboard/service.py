@@ -1,4 +1,6 @@
-﻿"""CyberSentinel read-only SOC analytics."""
+﻿# Copyright 2026 The CyberSentinel contributors
+# SPDX-License-Identifier: Apache-2.0
+"""CyberSentinel read-only SOC analytics."""
 
 import csv
 import io

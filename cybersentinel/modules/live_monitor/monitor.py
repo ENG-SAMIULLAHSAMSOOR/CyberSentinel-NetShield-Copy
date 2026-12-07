@@ -1,3 +1,5 @@
+# Copyright 2026 The CyberSentinel contributors
+# SPDX-License-Identifier: Apache-2.0
 """CyberSentinel live monitoring and correlation engine."""
 
 import json

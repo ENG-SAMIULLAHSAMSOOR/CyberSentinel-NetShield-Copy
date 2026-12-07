@@ -1,4 +1,6 @@
-﻿"""CyberSentinel Detection Worker v0.1.0."""
+﻿# Copyright 2026 The CyberSentinel contributors
+# SPDX-License-Identifier: Apache-2.0
+"""CyberSentinel Detection Worker v0.1.0."""
 
 import argparse
 import hashlib

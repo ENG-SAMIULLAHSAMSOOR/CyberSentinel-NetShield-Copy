@@ -1,4 +1,6 @@
-﻿"""CyberSentinel Custom Detection Engine v0.1.0."""
+﻿# Copyright 2026 The CyberSentinel contributors
+# SPDX-License-Identifier: Apache-2.0
+"""CyberSentinel Custom Detection Engine v0.1.0."""
 
 from collections import defaultdict
 from datetime import datetime

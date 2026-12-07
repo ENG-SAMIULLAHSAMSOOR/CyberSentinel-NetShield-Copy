@@ -40,7 +40,9 @@ jobs:
           go-version-file: go.mod
       - name: Free disk space for the feed
         run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo apt-get clean
+          docker builder prune -af
           df -h /
       - name: Start Greenbone
         run: |
@@ -51,6 +53,7 @@ jobs:
           $COMPOSE pull --quiet
           $COMPOSE up -d
           $COMPOSE ps
+          df -h /
       - name: Build the check
         run: go test -c -tags greenbone -o greenbone.test ./internal/vulnscan
       - name: Scan with OpenVAS
@@ -70,6 +73,7 @@ jobs:
       - name: Greenbone logs
         if: failure()
         run: |
+          df -h / || true
           $COMPOSE ps -a
           for s in gvmd ospd-openvas openvasd pg-gvm; do echo "::group::$s"; $COMPOSE logs --tail 300 $s; echo "::endgroup::"; done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

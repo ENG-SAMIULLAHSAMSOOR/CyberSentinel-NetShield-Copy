@@ -1,3 +1,5 @@
+# Copyright 2026 The CyberSentinel contributors
+# SPDX-License-Identifier: Apache-2.0
 param(
     [ValidateSet('Start','Stop','Status','Restart')]
     [string]$Action = 'Status'

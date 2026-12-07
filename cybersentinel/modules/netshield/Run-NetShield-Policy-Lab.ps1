@@ -1,3 +1,5 @@
+# Copyright 2026 The CyberSentinel contributors
+# SPDX-License-Identifier: Apache-2.0
 # Explicit, narrowly scoped, reversible test against a service on your own WSL VM.
 [CmdletBinding()]
 param([string]$Distro='Ubuntu')

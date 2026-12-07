@@ -1,4 +1,6 @@
-﻿"""CyberSentinel persistent event checkpoints."""
+﻿# Copyright 2026 The CyberSentinel contributors
+# SPDX-License-Identifier: Apache-2.0
+"""CyberSentinel persistent event checkpoints."""
 
 import sqlite3
 import json

@@ -1,3 +1,5 @@
+# Copyright 2026 The CyberSentinel contributors
+# SPDX-License-Identifier: Apache-2.0
 param([ValidateSet('Check','Start','Status','Password','Logs','Stop')][string]$Action='Check')
 $ErrorActionPreference='Stop'
 Push-Location (Join-Path $PSScriptRoot '..')

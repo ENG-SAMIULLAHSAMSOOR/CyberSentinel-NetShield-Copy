@@ -1,4 +1,6 @@
-﻿"""CyberSentinel Windows Event Integration."""
+﻿# Copyright 2026 The CyberSentinel contributors
+# SPDX-License-Identifier: Apache-2.0
+"""CyberSentinel Windows Event Integration."""
 
 import json
 from pathlib import Path

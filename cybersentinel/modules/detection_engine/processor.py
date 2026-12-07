@@ -1,4 +1,6 @@
-﻿"""CyberSentinel transactional event processor."""
+﻿# Copyright 2026 The CyberSentinel contributors
+# SPDX-License-Identifier: Apache-2.0
+"""CyberSentinel transactional event processor."""
 
 import json
 import hashlib

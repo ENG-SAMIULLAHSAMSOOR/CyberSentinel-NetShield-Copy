@@ -1,4 +1,6 @@
-﻿"""Import a completed detection report into persistent storage."""
+﻿# Copyright 2026 The CyberSentinel contributors
+# SPDX-License-Identifier: Apache-2.0
+"""Import a completed detection report into persistent storage."""
 
 import json
 from pathlib import Path
