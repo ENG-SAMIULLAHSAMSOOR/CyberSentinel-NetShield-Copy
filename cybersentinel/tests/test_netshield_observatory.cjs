@@ -20,14 +20,45 @@ const now=new Date().toISOString();
 const drop={id:"drop1",source:"172.16.137.72",source_port:"5353",destination:"224.0.0.251",destination_port:"5353",action:"DROP",protocol:"UDP",direction:"RECEIVE",time:"2026-12-05 22:53:05",observed_at:now};
 const allow={...drop,id:"allow1",source:"192.168.1.10",destination:"10.0.0.7",destination_port:"443",action:"ALLOW",protocol:"TCP"};
 let src={available:true,stamp:now,rows:[drop,allow],stat:{allowed:68,denied:332}};
-const ctx=vm.createContext({console,Date,Map,Set,JSON,Math,Number,String,Array,globalAssert:assert,drop,allow,
+const scheduledTimers = new Map();
+let timerId = 0;
+function registerTimer(fn, delay) {
+ assert.strictEqual(typeof fn, "function");
+ const id = ++timerId;
+ scheduledTimers.set(id, {fn, delay});
+ return id;
+}
+function removeTimer(id) {
+ scheduledTimers.delete(id);
+}
+const ctx=vm.createContext({
+ setInterval:registerTimer,
+ clearInterval:removeTimer,
+ setTimeout:registerTimer,
+ clearTimeout:removeTimer,
+ console,Date,Map,Set,JSON,Math,Number,String,Array,globalAssert:assert,drop,allow,
  $:node,escape:esc,num:v=>String(v??"—"),scalar:v=>esc(v??"—"),tag,unavailable:v=>'<p>'+esc(v)+'</p>',labStamp:v=>v||"—",
  ipClass:v=>String(v).startsWith("224.")?"Multicast":"Private IPv4",
  advancedCache:new Map(),arrivalRecords:[drop],lastLiveStatus:"available",liveBaseline:true,observedAllow:10,observedDrop:20,trafficHistory:[{t:Date.now()-4000,allow:5,drop:15},{t:Date.now(),allow:10,drop:10}],
  evidenceSource:()=>src,labStatus:()=>["LIVE LOG SAMPLE","good"],searchMatch:(r,q)=>Object.values(r).some(v=>String(v).toLowerCase().includes(q.toLowerCase())),
  table:(heads,rows)=>"<table>"+rows.map(r=>"<tr>"+r.map(v=>"<td>"+v+"</td>").join("")+"</tr>").join("")+"</table>",
  defenseRanks:()=>"ranks",defenseSocPanel:()=>"findings",queueMicrotask:()=>{},pollDefense:()=>{},pollLive:()=>{},detail:()=>{},page:"traffic",
- document:{addEventListener:(type,fn)=>{(listeners[type]??=[]).push(fn);}}});
+ document:{
+ body:{
+  classList:{
+   values:new Set(),
+   add(...names){names.forEach(n=>this.values.add(n));},
+   remove(...names){names.forEach(n=>this.values.delete(n));},
+   contains(name){return this.values.has(name);},
+   toggle(name,force){
+    const enabled=force===undefined?!this.contains(name):Boolean(force);
+    if(enabled)this.add(name);else this.remove(name);
+    return enabled;
+   }
+  }
+ },
+ hidden:false,
+ addEventListener:(type,fn)=>{(listeners[type]??=[]).push(fn);}}});
 node("refreshMode").value="live";
 vm.runInContext(section,ctx);
 vm.runInContext(`
